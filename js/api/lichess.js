@@ -107,27 +107,31 @@ var Lichess = (function () {
     var headers = { 'Accept': 'application/json' };
     if (opts.withAuth) {
       var t = getToken();
-      if (!t) { cb(false, null); return; }
+      if (!t) { cb(false, { error: 'no_token' }); return; }
       headers['Authorization'] = 'Bearer ' + t;
     }
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, 15000);
 
+    console.log('[Lichess] 请求:', url);
+
     fetch(url, { headers: headers, signal: ctrl.signal })
       .then(function (res) {
         clearTimeout(timer);
-        if (res.status === 401) { cb(false, { error: 'unauthorized' }); return; }
-        if (res.status === 429) { cb(false, { error: 'rate_limit' }); return; }
-        if (!res.ok) { cb(false, { error: 'http_' + res.status }); return; }
+        console.log('[Lichess] 响应:', url, res.status);
+        if (res.status === 401) { cb(false, { error: 'unauthorized' }); return null; }
+        if (res.status === 429) { cb(false, { error: 'rate_limit' }); return null; }
+        if (!res.ok) { cb(false, { error: 'http_' + res.status }); return null; }
         if (opts.raw) { return res.text(); }
         return res.json();
       })
       .then(function (data) {
-        if (data !== undefined) cb(true, data);
+        if (data !== undefined && data !== null) cb(true, data);
       })
       .catch(function (e) {
         clearTimeout(timer);
         var err = (e && e.name === 'AbortError') ? 'timeout' : 'network';
+        console.warn('[Lichess] 失败:', url, err, e.message || '');
         cb(false, { error: err });
       });
   }
