@@ -1,0 +1,450 @@
+/* ============================================================
+   ChessLearn · Chess.com 风格设计系统
+   绿色主调 · 统一卡片 · 清晰层级 · 学习路径视觉
+   ============================================================ */
+
+:root {
+  /* —— Chess.com 标准绿 —— */
+  --green: #769656;
+  --green-dark: #568442;
+  --green-darker: #3d5a2a;
+  --green-light: #ebecd0;
+  --green-lighter: #f4f5e8;
+
+  /* —— 棋盘配色（Chess.com 经典）—— */
+  --board-light: #eeeed2;
+  --board-dark: #769656;
+  --board-highlight: #f7f769;
+  --board-last: #bbcb44;
+
+  /* —— 等级色 —— */
+  --tier1: #769656;           /* 开放型 · 绿 */
+  --tier2: #4a8edc;           /* 半开放型 · 蓝 */
+  --tier3: #8e6dc4;           /* 封闭型 · 紫 */
+
+  /* —— 中性 —— */
+  --bg: #f0f2f5;
+  --bg-alt: #e8eaed;
+  --card: #ffffff;
+  --card-hover: #fafafa;
+  --text: #1f1f1f;
+  --text-secondary: #5e5e5e;
+  --text-muted: #9a9a9a;
+  --border: #e0e0e0;
+  --border-light: #eeeeee;
+
+  /* —— 功能色 —— */
+  --success: #588157;
+  --warning: #e09140;
+  --error: #d6604d;
+  --info: #4a8edc;
+
+  /* —— 阴影 —— */
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
+  --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.10);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.12);
+
+  /* —— 圆角 —— */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  /* —— 字体 —— */
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+  --font-mono: 'SF Mono', 'Consolas', 'Monaco', monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+/* ============================================================
+   全局布局：顶栏 + 左侧栏 + 主区
+   ============================================================ */
+.app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+.app-topbar {
+  background: var(--green-darker);
+  color: #fff;
+  padding: 0 24px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: var(--shadow);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  flex-shrink: 0;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+.brand-icon { font-size: 24px; }
+.topbar-right { display: flex; align-items: center; gap: 16px; }
+.global-progress { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.global-progress-bar {
+  width: 100px; height: 6px;
+  background: rgba(255,255,255,0.25);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.global-progress-fill { height: 100%; background: #fff; border-radius: var(--radius-full); transition: width 0.4s ease; }
+.lang-btn {
+  background: rgba(255,255,255,0.15);
+  border: none; color: #fff;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font); font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: background 0.15s;
+}
+.lang-btn:hover { background: rgba(255,255,255,0.25); }
+
+.app-body { display: flex; flex: 1; min-height: 0; }
+
+.app-sidebar {
+  width: 200px;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+  padding: 16px 0;
+  flex-shrink: 0;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px; font-weight: 600;
+  border-left: 3px solid transparent;
+  transition: all 0.12s;
+}
+.nav-item:hover { background: var(--green-lighter); color: var(--text); }
+.nav-item.active { background: var(--green-lighter); color: var(--green-dark); border-left-color: var(--green); }
+.nav-item .nav-icon { font-size: 18px; }
+
+.app-main { flex: 1; padding: 28px 32px 60px; overflow-y: auto; min-width: 0; }
+
+/* ============================================================
+   通用组件
+   ============================================================ */
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-light);
+  padding: 20px;
+}
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 10px 18px;
+  font-family: var(--font); font-size: 14px; font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card); color: var(--text-secondary);
+  cursor: pointer; transition: all 0.15s;
+}
+.btn:hover { background: var(--green-lighter); border-color: var(--green); color: var(--green-dark); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn-primary:hover { background: var(--green-dark); color: #fff; }
+.btn-lg { padding: 13px 28px; font-size: 15px; }
+
+.page-title { font-size: 26px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+.page-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 28px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 800;
+  padding: 3px 9px; border-radius: var(--radius-full);
+  letter-spacing: 0.3px; text-transform: uppercase;
+}
+.badge-green { background: var(--green-light); color: var(--green-dark); }
+.badge-blue { background: #e1ecf7; color: #2c6fbb; }
+.badge-purple { background: #ede3f7; color: #6b4ba0; }
+.badge-done { background: var(--green); color: #fff; }
+
+/* ============================================================
+   学习路径（首页）
+   ============================================================ */
+.tier-section { margin-bottom: 36px; }
+.tier-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.tier-dot { width: 14px; height: 14px; border-radius: 50%; }
+.tier-title { font-size: 18px; font-weight: 800; color: var(--text); }
+.tier-desc { font-size: 13px; color: var(--text-muted); margin-left: auto; }
+
+.path-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.path-tile {
+  background: var(--card);
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-light);
+  padding: 18px;
+  cursor: pointer;
+  transition: all 0.18s;
+  position: relative;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.path-tile:hover:not(.locked) { border-color: var(--green); transform: translateY(-3px); box-shadow: var(--shadow-md); }
+.path-tile.locked { opacity: 0.55; cursor: not-allowed; background: var(--bg-alt); }
+.path-tile.completed { border-color: var(--green); background: var(--green-lighter); }
+.path-tile .tile-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.path-tile .tile-name { font-size: 16px; font-weight: 800; color: var(--text); }
+.path-tile .tile-name-en { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.path-tile .tile-meta { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 8px; }
+.path-tile .tile-progress { margin-top: 4px; display: flex; align-items: center; gap: 8px; }
+.tile-progress-bar { flex: 1; height: 5px; background: var(--border); border-radius: var(--radius-full); overflow: hidden; }
+.tile-progress-fill { height: 100%; border-radius: var(--radius-full); }
+.path-tile .tile-lock { position: absolute; top: 14px; right: 14px; font-size: 18px; color: var(--text-muted); }
+.path-tile .tile-check {
+  position: absolute; top: 14px; right: 14px;
+  width: 24px; height: 24px;
+  background: var(--green); color: #fff;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800;
+}
+
+/* ============================================================
+   微课页面
+   ============================================================ */
+.lesson-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+.lesson-breadcrumb { font-size: 13px; color: var(--text-muted); }
+.lesson-breadcrumb b { color: var(--text); }
+
+.lesson-layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.lesson-board-panel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lesson-side { flex: 1; min-width: 300px; max-width: 420px; }
+
+.objective-box {
+  background: var(--green-lighter);
+  border-left: 4px solid var(--green);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px; margin-bottom: 16px;
+}
+.objective-label { font-size: 11px; font-weight: 800; color: var(--green-dark); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.objective-text { font-size: 15px; font-weight: 700; color: var(--text); }
+
+.content-box { font-size: 14.5px; line-height: 1.8; color: var(--text); }
+.content-box b { color: var(--green-dark); }
+.content-box p { margin-bottom: 12px; }
+
+.principle-tag {
+  display: inline-block; font-size: 10px; font-weight: 800;
+  padding: 2px 9px; border-radius: var(--radius-full);
+  letter-spacing: 0.5px; vertical-align: middle; margin-left: 4px;
+}
+.principle-tag.center { background: var(--green-light); color: var(--green-dark); }
+.principle-tag.develop { background: #d4ecdd; color: #3a7d4f; }
+.principle-tag.castle { background: #d8e4f5; color: #2c5aa0; }
+.principle-tag.structure { background: #ede0f5; color: #6b3da0; }
+.principle-tag.king_safety { background: #f5dcdc; color: #a02828; }
+
+.step-dots { display: flex; gap: 6px; margin: 14px 0; }
+.step-dot { width: 28px; height: 6px; background: var(--border); border-radius: var(--radius-full); transition: background 0.2s; }
+.step-dot.done { background: var(--green); }
+.step-dot.current { background: var(--green-dark); }
+
+.quiz-option {
+  display: block; width: 100%; text-align: left;
+  background: var(--card); border: 2px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
+  cursor: pointer; font-family: var(--font); font-size: 14px; color: var(--text);
+  transition: all 0.15s;
+}
+.quiz-option:hover:not(.disabled) { border-color: var(--green); background: var(--green-lighter); }
+.quiz-option.disabled { cursor: default; }
+.quiz-option.correct { border-color: var(--green); background: var(--green-lighter); }
+.quiz-option.wrong { border-color: var(--error); background: #fdecea; }
+.quiz-explain { font-size: 13px; color: var(--text-secondary); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+
+/* ============================================================
+   状态栏 / 走棋记录
+   ============================================================ */
+.status-bar {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 18px;
+  text-align: center; font-weight: 700; font-size: 14px; min-width: 200px;
+}
+.turn-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.turn-dot.white { background: #fff; border: 1.5px solid var(--text-secondary); }
+.turn-dot.black { background: #2a2a2a; }
+
+.move-list {
+  max-height: 320px; overflow-y: auto;
+  font-family: var(--font-mono); font-size: 13px;
+  background: var(--bg-alt); border-radius: var(--radius-sm);
+  padding: 10px; border: 1px solid var(--border);
+}
+.move-list table { width: 100%; border-collapse: collapse; }
+.move-list td { padding: 4px 8px; border-bottom: 1px solid var(--border-light); }
+.move-list td:first-child { width: 32px; color: var(--text-muted); font-weight: 700; }
+
+.toast {
+  position: fixed; bottom: 30px; left: 50%;
+  transform: translateX(-50%) translateY(100px);
+  background: var(--text); color: #fff;
+  padding: 13px 26px; border-radius: var(--radius);
+  font-weight: 700; font-size: 14px;
+  box-shadow: var(--shadow-lg); z-index: 9999;
+  opacity: 0; transition: all 0.3s ease;
+}
+.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+.toast.success { background: var(--success); }
+.toast.error { background: var(--error); }
+
+.empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+.empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+
+.option-group { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.option-btn {
+  padding: 8px 16px; border-radius: var(--radius-sm);
+  border: 2px solid var(--border); background: var(--card);
+  font-family: var(--font); font-size: 13px; font-weight: 700;
+  color: var(--text-secondary); cursor: pointer; transition: all 0.15s;
+}
+.option-btn:hover { border-color: var(--green); }
+.option-btn.active { border-color: var(--green); background: var(--green-lighter); color: var(--green-dark); }
+
+/* 关键格标注 */
+.cb-cell.cb-key-square::before {
+  content: ''; position: absolute;
+  width: 40%; height: 40%; border-radius: 50%;
+  background: rgba(244, 162, 97, 0.55);
+  border: 2px solid #e07a3c;
+  pointer-events: none; z-index: 1;
+}
+
+/* ============================================================
+   响应式
+   ============================================================ */
+@media (max-width: 768px) {
+  .app-topbar { padding: 0 14px; height: 50px; }
+  .brand { font-size: 15px; }
+  .global-progress-bar { width: 60px; }
+  .app-body { flex-direction: column; }
+  .app-sidebar { width: 100%; display: flex; padding: 0; border-right: none; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .nav-item { padding: 12px 16px; border-left: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .nav-item.active { border-left-color: transparent; border-bottom-color: var(--green); }
+  .app-main { padding: 18px 14px 40px; }
+  .lesson-side { min-width: unset; max-width: unset; width: 100%; }
+  .path-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================================================
+   新增模块样式（谜题 / 战术 / 分析盘 / 探索器）
+   ============================================================ */
+
+/* 分析盘:竖向评估条(对标官方 eval-gauge)+ 信息区 */
+.eval-gauge {
+  width: 22px; min-width: 22px;
+  height: 100%; min-height: 320px;
+  position: relative;
+  border-radius: 4px; overflow: hidden;
+  background: #3d3d3d; /* 黑方区(上方) */
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2);
+}
+.eval-gauge-track {
+  position: absolute; left:0; right:0; top:0; bottom:0;
+  display: flex; flex-direction: column-reverse; /* 白在下 */
+}
+.eval-gauge-white {
+  width: 100%; background: #f0f0f0;
+  transition: height 0.5s ease;
+  border-top: 1px solid rgba(0,0,0,0.15);
+}
+/* 全屏时评估条跟着棋盘放大 */
+.cb-board-wrap.fullscreen ~ .eval-gauge,
+.lesson-board-panel .eval-gauge:has(~ * .cb-board-wrap.fullscreen) {
+  height: min(90vmin, 1100px);
+  width: 32px;
+}
+/* 分析盘自己的全屏模式(棋盘+评估条一起放大) */
+.ana-fullscreen {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9998;
+  background: rgba(0,0,0,0.9);
+  padding: 20px;
+  border-radius: 8px;
+}
+.ana-fullscreen #anaBoard {
+  width: min(80vmin, 900px);
+  height: min(80vmin, 900px);
+}
+.ana-fullscreen .eval-gauge {
+  height: min(80vmin, 900px);
+  width: 32px;
+  min-height: unset;
+}
+.eval-info {
+  display: flex; align-items: baseline; gap: 10px;
+  flex-wrap: wrap; margin: 8px 0;
+}
+.eval-info-card {
+  background: var(--green-lighter); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px; margin-bottom: 14px;
+}
+.eval-info-card .eval-score {
+  font-size: 20px; font-weight: 800; color: var(--green-dark); min-width: 60px;
+}
+.eval-info-card .eval-depth {
+  font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);
+}
+.eval-info-card .eval-pv {
+  font-size: 12px; color: var(--text-secondary);
+  font-family: var(--font-mono); line-height: 1.5; word-break: break-all;
+}
+.eval-score {
+  font-size: 15px; font-weight: 800; color: var(--text); min-width: 60px;
+}
+.eval-depth {
+  font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);
+}
+.eval-pv {
+  font-size: 12px; color: var(--text-secondary);
+  font-family: var(--font-mono); flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 走法记号 + 中文对照 */
+.san-mono { font-family: var(--font-mono); font-weight: 700; }
+.san-zh { font-size: 11px; color: var(--text-muted); margin-left: 1px; }
+
+/* 通用：FEN/PGN 输入框 */
+.ana-input {
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 7px; background: var(--card); color: var(--text);
+  resize: vertical;
+}
+.ana-input:focus { outline: none; border-color: var(--green); }
+
+/* 探索器：胜负比例条 */
+.exp-winbar {
+  display: flex; height: 18px; border-radius: 4px; overflow: hidden;
+  font-size: 10px; color: #fff; font-weight: 700;
+}
+.exp-win-w { background: var(--board-dark); display: flex; align-items: center; justify-content: center; }
+.exp-win-d { background: var(--text-muted); display: flex; align-items: center; justify-content: center; }
+.exp-win-b { background: #4a4a4a; display: flex; align-items: center; justify-content: center; }
+
+/* 探索器：走法行 */
+.exp-move-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 6px; border-radius: 5px; margin-bottom: 3px;
+  border: 1px solid transparent; transition: background 0.15s;
+}
+.exp-move-row:hover { background: var(--green-lighter); border-color: var(--border-light); }
+.exp-move-bar {
+  flex: 1; height: 6px; background: var(--bg-alt); border-radius: 3px; overflow: hidden;
+}
+.exp-move-bar > div {
+  height: 100%; background: var(--green); border-radius: 3px;
+  transition: width 0.3s ease;
+}

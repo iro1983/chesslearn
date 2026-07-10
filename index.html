@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#769656">
+  <meta name="description" content="国际象棋互动教学 - 开局、战术、谜题、对局训练">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="国际象棋">
+  <link rel="manifest" href="manifest.json">
+  <title>ChessLearn · 国际象棋学习</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/board.css">
+</head>
+<body>
+  <!-- 加载遮罩(app.js 初始化完成后隐藏)-->
+  <div id="appLoader" style="position:fixed;inset:0;background:var(--bg, #f0f2f5);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;transition:opacity 0.3s">
+    <div style="font-size:48px;margin-bottom:16px">♞</div>
+    <div style="font-size:16px;font-weight:700;color:#568442;margin-bottom:20px">ChessLearn</div>
+    <div style="width:120px;height:4px;background:#e0e0e0;border-radius:2px;overflow:hidden"><div id="loaderBar" style="width:30%;height:100%;background:#769656;border-radius:2px;animation:loaderSlide 1s ease-in-out infinite"></div></div>
+    <div id="loaderText" style="font-size:12px;color:#9a9a9a;margin-top:12px">加载中…</div>
+  </div>
+  <style>@keyframes loaderSlide{0%{margin-left:-30%}100%{margin-left:100%}}</style>
+  <div class="app-shell">
+    <!-- 顶栏（file:// 时显示顶部警告条） -->
+    <div id="fileWarn" style="display:none;background:#e09140;color:#fff;padding:8px 16px;font-size:13px;text-align:center;font-weight:600">
+      ⚠ 当前为本地文件模式，AI 对局功能需用「启动.bat」打开。
+    </div>
+    <header class="app-topbar">
+      <div class="brand">
+        <span class="brand-icon">♞</span>
+        <span>ChessLearn</span>
+      </div>
+      <div class="topbar-right">
+        <div class="global-progress">
+          <span id="globalProgressText">0%</span>
+          <div class="global-progress-bar"><div class="global-progress-fill" id="globalProgressFill" style="width:0%"></div></div>
+        </div>
+        <button class="lang-btn" id="soundToggle" title="音效" style="margin-right:6px">🔊</button>
+        <button class="lang-btn" id="langToggle">EN</button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <!-- 左侧栏 -->
+      <nav class="app-sidebar">
+        <div class="nav-item active" data-view="path">
+          <span class="nav-icon">📚</span><span>学习</span>
+        </div>
+        <div class="nav-item" data-view="practice">
+          <span class="nav-icon">♟</span><span>练习</span>
+        </div>
+        <div class="nav-item" data-view="coords">
+          <span class="nav-icon">🎯</span><span>坐标</span>
+        </div>
+        <div class="nav-item" data-view="puzzle">
+          <span class="nav-icon">🧩</span><span>谜题</span>
+        </div>
+        <div class="nav-item" data-view="tactics">
+          <span class="nav-icon">🎯</span><span>战术</span>
+        </div>
+        <div class="nav-item" data-view="analysis">
+          <span class="nav-icon">🔍</span><span>分析盘</span>
+        </div>
+        <div class="nav-item" data-view="explorer">
+          <span class="nav-icon">📊</span><span>探索器</span>
+        </div>
+        <div class="nav-item" data-view="study">
+          <span class="nav-icon">📖</span><span>研习</span>
+        </div>
+        <div class="nav-item" data-view="progress">
+          <span class="nav-icon">📈</span><span>进度</span>
+        </div>
+      </nav>
+
+      <!-- 主区 -->
+      <main class="app-main" id="mainContent">
+        <!-- 视图由 app.js 动态渲染 -->
+      </main>
+    </div>
+  </div>
+
+  <!-- 依赖：规则引擎 → 棋子 → 棋盘 → 文案 → 存储 → AI → 开局数据 → 课程数据 → 视图 → 主控 -->
+  <script src="lib/chess.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/chess/pieces.js"></script>
+  <script src="js/chess/board.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/i18n/chess-zh.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/engine/minimax.js"></script>
+  <script src="js/engine/stockfish-engine.js"></script>
+  <script src="js/openings/eco-data.js"></script>
+  <script src="js/openings/data.js"></script>
+  <script src="js/curriculum.js"></script>
+  <script src="js/api/lichess.js"></script>
+  <script src="js/views/path.js"></script>
+  <script src="js/views/lesson.js"></script>
+  <script src="js/views/practice.js"></script>
+  <script src="js/views/puzzle.js"></script>
+  <script src="js/views/tactics.js"></script>
+  <script src="js/views/analysis.js"></script>
+  <script src="js/views/coords.js"></script>
+  <script src="js/views/explorer.js"></script>
+  <script src="js/views/study.js"></script>
+  <script src="js/views/progress.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
