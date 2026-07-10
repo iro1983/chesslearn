@@ -57,7 +57,9 @@ var PracticeView = (function () {
     var game = new Chess();
     var boardApi = null;
     var playerColor = 'w';
-    var level = 4;                 // 对手等级 1-8(对标 lichess)
+    var useEngine = 'stockfish';   // 'stockfish' 或 'minimax'
+    var sfLevel = 4;               // Stockfish 级别 1-8
+    var mmDifficulty = 'medium';   // Minimax 难度 easy/medium/hard
     var stockfishEngine = null;    // Stockfish 引擎实例
     var sfReady = false;           // Stockfish 是否就绪
     var thinking = false;
@@ -92,35 +94,46 @@ var PracticeView = (function () {
     setup.innerHTML =
       '<h2 style="font-size:18px;font-weight:800;margin-bottom:16px">' + (lang === 'zh' ? '对局设置' : 'Game Setup') + '</h2>' +
 
-      // 引擎说明
+      // 引擎选择(独立控件)
       '<div style="margin-bottom:16px">' +
-        '<div id="engineBadge" style="font-size:12px;color:var(--text-muted)">' +
-          (lang === 'zh' ? '⚡ Stockfish 16 引擎,8 个级别(对标 lichess)。级别1-3 在引擎未就绪时自动用内置 AI' : '⚡ Stockfish 16, 8 levels (like lichess). Levels 1-3 fall back to built-in AI if engine unavailable') +
+        '<div style="font-weight:700;margin-bottom:8px">' + (lang === 'zh' ? '对手引擎' : 'Engine') + '</div>' +
+        '<div class="option-group" id="engineSel">' +
+          '<button class="option-btn active" data-engine="stockfish">⚡ Stockfish 16</button>' +
+          '<button class="option-btn" data-engine="minimax">' + (lang === 'zh' ? '🐢 内置 Minimax' : '🐢 Built-in') + '</button>' +
         '</div>' +
         '<div id="sfWarn" style="display:none;font-size:12px;color:var(--warning);margin-top:6px;padding:8px;background:#fef5e7;border-radius:6px">' +
-          (lang === 'zh'
-            ? '⚠ Stockfish 未就绪。<b>解决:运行 <code>python serve.py</code> 访问 localhost:8765</b>。当前用内置 AI 代替。'
-            : '⚠ Stockfish not ready. <b>Fix: run <code>python serve.py</code> then visit localhost:8765</b>. Using built-in AI.') +
+          (lang === 'zh' ? '⚠ Stockfish 未就绪。用 <code>python serve.py</code> 启动,或选 Minimax' : '⚠ Stockfish not ready. Use <code>serve.py</code> or pick Minimax') +
         '</div>' +
       '</div>' +
 
-      // 级别 1-8 档位(对标 lichess)+ 对应 ELO 显示
-      '<div id="eloBox" style="margin-bottom:16px">' +
+      // Stockfish 级别(1-8)
+      '<div id="sfLevelBox" style="margin-bottom:16px">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">' +
-          '<span style="font-weight:700">' + (lang === 'zh' ? '对手等级' : 'Opponent Level') + '</span>' +
-          '<span style="font-size:14px;color:var(--text-muted)">' + (lang === 'zh' ? '≈ ELO ' : '≈ ELO ') + '<b id="eloValue" style="color:var(--green-dark)">1600</b></span>' +
+          '<span style="font-weight:700">Stockfish ' + (lang === 'zh' ? '等级' : 'Level') + '</span>' +
+          '<span style="font-size:13px;color:var(--text-muted)">≈ ELO <b id="eloValue" style="color:var(--green-dark)">1600</b></span>' +
         '</div>' +
-        '<div class="option-group" id="levelQuick">' +
-          '<button class="option-btn" data-level="1">1</button>' +
-          '<button class="option-btn" data-level="2">2</button>' +
-          '<button class="option-btn" data-level="3">3</button>' +
-          '<button class="option-btn active" data-level="4">4</button>' +
-          '<button class="option-btn" data-level="5">5</button>' +
-          '<button class="option-btn" data-level="6">6</button>' +
-          '<button class="option-btn" data-level="7">7</button>' +
-          '<button class="option-btn" data-level="8">8</button>' +
+        '<div class="option-group" id="sfLevels">' +
+          '<button class="option-btn" data-sflvl="1">1</button>' +
+          '<button class="option-btn" data-sflvl="2">2</button>' +
+          '<button class="option-btn" data-sflvl="3">3</button>' +
+          '<button class="option-btn active" data-sflvl="4">4</button>' +
+          '<button class="option-btn" data-sflvl="5">5</button>' +
+          '<button class="option-btn" data-sflvl="6">6</button>' +
+          '<button class="option-btn" data-sflvl="7">7</button>' +
+          '<button class="option-btn" data-sflvl="8">8</button>' +
         '</div>' +
-        '<div style="font-size:12px;color:var(--text-secondary);margin-top:8px" id="levelDesc">' + (lang === 'zh' ? '中级 · 适合大多数玩家' : 'Intermediate · for most players') + '</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px" id="sfLevelDesc">' + (lang === 'zh' ? '中级 · 适合大多数玩家' : 'Intermediate') + '</div>' +
+      '</div>' +
+
+      // Minimax 难度(3 档)
+      '<div id="mmLevelBox" style="display:none;margin-bottom:16px">' +
+        '<div style="font-weight:700;margin-bottom:8px">Minimax ' + (lang === 'zh' ? '难度' : 'Difficulty') + '</div>' +
+        '<div class="option-group" id="mmLevels">' +
+          '<button class="option-btn" data-mmlvl="easy">' + (lang === 'zh' ? '简单' : 'Easy') + '</button>' +
+          '<button class="option-btn active" data-mmlvl="medium">' + (lang === 'zh' ? '中等' : 'Medium') + '</button>' +
+          '<button class="option-btn" data-mmlvl="hard">' + (lang === 'zh' ? '困难' : 'Hard') + '</button>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--text-muted);margin-top:6px">' + (lang === 'zh' ? '内置 AI,无需引擎,秒启动' : 'Built-in AI, no engine needed') + '</div>' +
       '</div>' +
 
       // 执棋方
@@ -133,19 +146,38 @@ var PracticeView = (function () {
       '<button class="btn btn-primary btn-lg" id="trainStart" style="width:100%">' + (lang === 'zh' ? '开始对局 ▶' : 'Start Game ▶') + '</button>';
     container.appendChild(setup);
 
-    // 级别 1-8 选择(对标 lichess)
-    setup.querySelector('#levelQuick').onclick = function (e) {
-      var b = e.target.closest('[data-level]'); if (!b) return;
-      level = parseInt(b.dataset.level, 10);
-      setup.querySelectorAll('#levelQuick .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
-      // 更新 ELO 显示 + 级别描述
-      var info = StockfishEngine ? StockfishEngine.create().getLevelInfo(level) : null;
-      // getLevelInfo 是静态的,直接从引擎拿
+    // 引擎选择切换
+    setup.querySelector('#engineSel').onclick = function (e) {
+      var b = e.target.closest('[data-engine]'); if (!b) return;
+      useEngine = b.dataset.engine;
+      setup.querySelectorAll('#engineSel .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+      // 显示对应的级别控件
+      var sfBox = document.getElementById('sfLevelBox');
+      var mmBox = document.getElementById('mmLevelBox');
+      if (useEngine === 'stockfish') {
+        sfBox.style.display = 'block'; mmBox.style.display = 'none';
+      } else {
+        sfBox.style.display = 'none'; mmBox.style.display = 'block';
+      }
+    };
+
+    // Stockfish 级别选择
+    setup.querySelector('#sfLevels').onclick = function (e) {
+      var b = e.target.closest('[data-sflvl]'); if (!b) return;
+      sfLevel = parseInt(b.dataset.sflvl, 10);
+      setup.querySelectorAll('#sfLevels .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+      var cfg = LEVEL_DESC[sfLevel] || LEVEL_DESC[4];
       var eloEl = document.getElementById('eloValue');
-      var descEl = document.getElementById('levelDesc');
-      var cfg = LEVEL_DESC[level] || LEVEL_DESC[4];
+      var descEl = document.getElementById('sfLevelDesc');
       if (eloEl) eloEl.textContent = cfg.elo;
       if (descEl) descEl.textContent = (lang === 'zh' ? cfg.zh : cfg.en);
+    };
+
+    // Minimax 难度选择
+    setup.querySelector('#mmLevels').onclick = function (e) {
+      var b = e.target.closest('[data-mmlvl]'); if (!b) return;
+      mmDifficulty = b.dataset.mmlvl;
+      setup.querySelectorAll('#mmLevels .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
     };
 
     setup.querySelector('#trainColor').onclick = function (e) {
@@ -218,11 +250,9 @@ var PracticeView = (function () {
       thinking = true;
       document.getElementById('trainStatus').innerHTML = '<span class="turn-dot ' + (game.turn()==='w'?'white':'black') + '"></span>' + (lang === 'zh' ? 'AI 思考中…' : 'AI thinking...');
 
-      // 判断是否用 Stockfish:级别 4-8 且引擎就绪时用 Stockfish
-      // 级别 1-3 或引擎未就绪 → 用 Minimax(级别映射 easy/medium/hard)
-      var canUseSF = level >= 4 && sfReady && stockfishEngine && stockfishEngine.isReady();
-      if (canUseSF) {
-        stockfishEngine.setLevel(level);
+      // 引擎选择:用户选 Stockfish 就用 Stockfish(所有级别),选 Minimax 就用 Minimax
+      if (useEngine === 'stockfish' && sfReady && stockfishEngine && stockfishEngine.isReady()) {
+        stockfishEngine.setLevel(sfLevel);
         stockfishEngine.findBestMove(game.fen(), function (uciMove) {
           thinking = false;
           if (uciMove) {
@@ -237,22 +267,22 @@ var PracticeView = (function () {
               return;
             }
           }
+          // Stockfish 返回无效,临时降级 Minimax
           fallbackMinimax();
         });
       } else {
-        // 级别 1-3 或引擎未就绪 → Minimax
-        if (level >= 4 && !sfReady) {
-          App.toast(lang === 'zh' ? 'Stockfish 未就绪,用内置 AI(运行 serve.py 启用)' : 'Stockfish not ready, using built-in AI', 'error');
+        // 用 Minimax(用户主动选的,或 Stockfish 没就绪)
+        if (useEngine === 'stockfish' && !sfReady) {
+          App.toast(lang === 'zh' ? 'Stockfish 未就绪,用 Minimax(serve.py 启用 Stockfish)' : 'Stockfish not ready, using Minimax', 'error');
         }
         fallbackMinimax();
       }
     }
 
-    // Minimax 兜底:级别 1-3 用对应难度,4+ 用 hard
+    // Minimax 走子(用用户选的难度)
     function fallbackMinimax() {
       setTimeout(function () {
-        var mmLevel = level <= 2 ? 'easy' : (level === 3 ? 'medium' : 'hard');
-        var mv = ChessAI.getMove(game, mmLevel);
+        var mv = ChessAI.getMove(game, mmDifficulty);
         thinking = false;
         if (mv) {
           var m = game.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
@@ -307,7 +337,10 @@ var PracticeView = (function () {
       if (reason === 'resign') result = 'lose';
       else if (game.in_checkmate()) result = game.turn() === playerColor ? 'lose' : 'win';
       else result = 'draw';
-      Storage.recordGame(result, game.history().length, 'Level ' + level + ' (ELO ~' + (LEVEL_DESC[level]||LEVEL_DESC[4]).elo + ')');
+      var detail = useEngine === 'stockfish'
+        ? 'Stockfish L' + sfLevel + ' (~' + (LEVEL_DESC[sfLevel]||LEVEL_DESC[4]).elo + ')'
+        : 'Minimax ' + mmDifficulty;
+      Storage.recordGame(result, game.history().length, detail);
       App.toast((lang === 'zh' ? '对局结束：' : 'Game over: ') + (result==='win'?(lang==='zh'?'你赢了':'You win'):(result==='lose'?(lang==='zh'?'AI 获胜':'AI wins'):(lang==='zh'?'和棋':'Draw'))), result==='win'?'success':'error');
     }
   }
