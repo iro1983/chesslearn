@@ -42,6 +42,7 @@ var App = (function () {
     bindNav();
     bindLang();
     bindSound();
+    bindInstall();
     // file:// 协议提示（学习功能仍可用，但 AI 对局需要 http://localhost）
     if (location.protocol === 'file:') {
       var w = document.getElementById('fileWarn');
@@ -94,7 +95,6 @@ var App = (function () {
   function bindSound() {
     var btn = document.getElementById('soundToggle');
     if (btn) {
-      // 初始化图标
       btn.textContent = Sound.isEnabled() ? '🔊' : '🔇';
       btn.addEventListener('click', function () {
         var on = Sound.toggle();
@@ -102,6 +102,47 @@ var App = (function () {
         if (on) Sound.play('select');
       });
     }
+  }
+
+  // 安装到桌面(兼容标准 PWA + 学习机 WebView)
+  function bindInstall() {
+    var btn = document.getElementById('installBtn');
+    if (!btn) return;
+    var deferredPrompt = null;
+
+    // 标准 PWA:浏览器支持时显示按钮
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      btn.style.display = ''; // 显示安装按钮
+    });
+
+    btn.addEventListener('click', function () {
+      if (deferredPrompt) {
+        // 标准 PWA 安装
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(function () {
+          deferredPrompt = null;
+          btn.style.display = 'none';
+        });
+      } else {
+        // 学习机/老 WebView:引导用户用浏览器菜单
+        var lang = I18N.getLang();
+        var msg = lang === 'zh'
+          ? '📥 安装方法：点击浏览器菜单（⋮），选择"添加到主屏幕"或"安装应用"'
+          : '📥 Install: open browser menu (⋮), select "Add to Home screen"';
+        toast(msg, 'info');
+      }
+    });
+
+    // 已安装则隐藏
+    window.addEventListener('appinstalled', function () {
+      btn.style.display = 'none';
+    });
+
+    // iOS Safari 不支持 beforeinstallprompt,也显示按钮(点击引导)
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOS) btn.style.display = '';
   }
 
   function toast(msg, type) {
