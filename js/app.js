@@ -104,45 +104,99 @@ var App = (function () {
     }
   }
 
-  // 安装到桌面(兼容标准 PWA + 学习机 WebView)
+  // 安装到桌面(兼容标准 PWA + QQ浏览器 + 学习机 WebView)
   function bindInstall() {
     var btn = document.getElementById('installBtn');
     if (!btn) return;
     var deferredPrompt = null;
 
-    // 标准 PWA:浏览器支持时显示按钮
+    // 标准 PWA:Chrome/Edge 等支持时捕获安装事件
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       deferredPrompt = e;
-      btn.style.display = ''; // 显示安装按钮
     });
 
     btn.addEventListener('click', function () {
       if (deferredPrompt) {
-        // 标准 PWA 安装
+        // 标准 PWA:直接弹安装框
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then(function () {
           deferredPrompt = null;
-          btn.style.display = 'none';
         });
       } else {
-        // 学习机/老 WebView:引导用户用浏览器菜单
-        var lang = I18N.getLang();
-        var msg = lang === 'zh'
-          ? '📥 安装方法：点击浏览器菜单（⋮），选择"添加到主屏幕"或"安装应用"'
-          : '📥 Install: open browser menu (⋮), select "Add to Home screen"';
-        toast(msg, 'info');
+        // QQ浏览器/学习机:弹出详细操作引导(覆盖各浏览器)
+        showInstallGuide();
       }
     });
 
-    // 已安装则隐藏
     window.addEventListener('appinstalled', function () {
-      btn.style.display = 'none';
+      toast(I18N.getLang() === 'zh' ? '✓ 已安装到桌面' : '✓ Installed', 'success');
     });
+  }
 
-    // iOS Safari 不支持 beforeinstallprompt,也显示按钮(点击引导)
-    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (isIOS) btn.style.display = '';
+  // 安装引导弹窗(QQ浏览器/学习机等不支持PWA的浏览器)
+  function showInstallGuide() {
+    var lang = I18N.getLang();
+    var ua = navigator.userAgent;
+    // 检测浏览器类型,给针对性步骤
+    var isQQ = /QQBrowser|MQQBrowser/i.test(ua);
+    var isUC = /UCBrowser/i.test(ua);
+    var isHuawei = /HuaweiBrowser/i.test(ua);
+    var isIOS = /iPad|iPhone|iPod/.test(ua);
+
+    var overlay = document.createElement('div');
+    overlay.className = 'cb-promo-overlay';
+    var box = document.createElement('div');
+    box.className = 'card';
+    box.style.cssText = 'max-width:400px;width:90%;margin:60px auto;padding:24px;max-height:80vh;overflow-y:auto';
+
+    var steps = '';
+    if (isQQ) {
+      steps = lang === 'zh'
+        ? '<b>QQ浏览器安装步骤：</b><br><br>' +
+          '1. 点击底部 <b>☰ 菜单</b>（三横线）<br>' +
+          '2. 点 <b>「工具箱」</b><br>' +
+          '3. 选 <b>「添加快捷方式」</b><br>' +
+          '4. 选 <b>「手机桌面」」</b><br><br>' +
+          '<b>或者：</b><br>' +
+          '1. 点底部 <b>☰ 菜单</b><br>' +
+          '2. 点 <b>「添加书签」</b><br>' +
+          '3. 点 <b>「发送到桌面」</b>'
+        : '<b>QQ Browser:</b><br>Menu (☰) → Toolbox → Add shortcut → Home screen';
+    } else if (isIOS) {
+      steps = lang === 'zh'
+        ? '<b>Safari 安装步骤：</b><br><br>' +
+          '1. 点底部 <b>分享按钮 □↑</b>（方框向上箭头）<br>' +
+          '2. 滑动找到 <b>「添加到主屏幕」</b><br>' +
+          '3. 点 <b>「添加」</b>'
+        : '<b>Safari:</b><br>Share button → Add to Home Screen';
+    } else if (isUC) {
+      steps = lang === 'zh'
+        ? '<b>UC浏览器：</b><br>菜单 → 收藏 → 添加到桌面'
+        : '<b>UC:</b><br>Menu → Bookmark → Add to Home';
+    } else {
+      steps = lang === 'zh'
+        ? '<b>安装到桌面：</b><br><br>' +
+          '1. 点浏览器 <b>菜单</b>（☰ 或 ⋮）<br>' +
+          '2. 找 <b>「添加到主屏幕」</b> 或 <b>「添加快捷方式」</b><br>' +
+          '3. 确认添加<br><br>' +
+          '不同浏览器入口不同，常见位置：底部菜单、右上角三点、工具箱'
+        : '<b>Install:</b><br>Browser menu (☰/⋮) → Add to Home screen';
+    }
+
+    box.innerHTML =
+      '<div style="font-size:32px;margin-bottom:12px">📥</div>' +
+      '<h2 style="font-size:17px;font-weight:800;margin-bottom:14px">' + (lang === 'zh' ? '安装到桌面' : 'Add to Home Screen') + '</h2>' +
+      '<div style="font-size:14px;line-height:2;color:var(--text-secondary)">' + steps + '</div>' +
+      '<div style="margin-top:16px;padding:10px;background:var(--green-lighter);border-radius:6px;font-size:12px;color:var(--text-muted)">' +
+        (lang === 'zh' ? '💡 安装后桌面出现 ♞ 图标，点开就是全屏应用，不用再输网址' : '💡 After install, tap the ♞ icon to open as full-screen app') +
+      '</div>' +
+      '<button class="btn btn-primary" id="installGuideClose" style="width:100%;margin-top:14px">' + (lang === 'zh' ? '知道了' : 'Got it') + '</button>';
+
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('installGuideClose').onclick = function () { overlay.remove(); };
   }
 
   function toast(msg, type) {
