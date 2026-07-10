@@ -22,7 +22,7 @@ var StudyView = (function () {
       '<h1 class="page-title">' + (lang === 'zh' ? '研习' : 'Studies') + '</h1>' +
       '<div class="page-subtitle">' + (lang === 'zh' ? '浏览 Lichess 公开研习,带解读翻译' : 'Browse Lichess public studies with translated notes') + '</div>';
 
-    if (!Lichess.isOnline()) {
+    if (false) { // 不再硬拦,尝试加载
       var off = document.createElement('div');
       off.className = 'card';
       off.style.cssText = 'max-width:560px;border-color:var(--warning)';

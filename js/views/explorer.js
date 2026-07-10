@@ -20,7 +20,7 @@ var ExplorerView = (function () {
       '<h1 class="page-title">' + (lang === 'zh' ? '开局探索器' : 'Opening Explorer') + '</h1>' +
       '<div class="page-subtitle">' + (lang === 'zh' ? '大师对局统计 · 来自 Lichess（需 Token）' : 'Master games stats · from Lichess (token required)') + '</div>';
 
-    if (!Lichess.isOnline()) {
+    if (false) { // 不再硬拦,尝试加载
       var off = document.createElement('div');
       off.className = 'card';
       off.style.cssText = 'max-width:560px;border-color:var(--warning)';

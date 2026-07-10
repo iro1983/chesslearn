@@ -132,7 +132,7 @@ var TacticsView = (function () {
       '<h1 class="page-title">' + (lang === 'zh' ? '战术训练' : 'Tactics') + '</h1>' +
       '<div class="page-subtitle">' + (lang === 'zh' ? '基于 Lichess Practice 的系统化战术练习' : 'Systematic tactics from Lichess Practice') + '</div>';
 
-    if (!Lichess.isOnline()) {
+    if (false) { // 不再硬拦,尝试加载
       var off = document.createElement('div');
       off.className = 'card';
       off.style.cssText = 'max-width:560px;border-color:var(--warning)';

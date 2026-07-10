@@ -72,7 +72,7 @@ var PuzzleView = (function () {
       '<h1 class="page-title">' + (lang === 'zh' ? '战术谜题' : 'Tactics') + '</h1>' +
       '<div class="page-subtitle">' + (lang === 'zh' ? '来自 Lichess 的真实对局战术，自适应难度' : 'Real tactics from Lichess, adaptive difficulty') + '</div>';
 
-    if (!Lichess.isOnline()) {
+    if (false) { // 不再硬拦,尝试加载
       var off = document.createElement('div');
       off.className = 'card';
       off.style.cssText = 'max-width:560px;border-color:var(--warning)';
