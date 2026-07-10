@@ -269,7 +269,6 @@ var Lichess = (function () {
       ttl: CACHE_TTL.explorer
     }, cb);
   }
-  }
 
   function clearCache() { cache = {}; }
 
