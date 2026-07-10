@@ -701,6 +701,227 @@ var OPENINGS = [
         ]
       }
     ]
+  },
+
+  // ============================================================
+  // 7. 卡罗-坎防御
+  // ============================================================
+  {
+    id: 'caro_kann',
+    eco: 'B10',
+    name: '卡罗-坎防御',
+    nameEn: 'Caro-Kann Defense',
+
+    strategy: {
+      zh: '<b>为什么走卡罗-坎？</b> 这是最稳健的半开放防御之一。黑方用 c6 支撑 d5 出击中心，再出象到 f5/g4。<br><br><b>核心思想：稳固的兵结构。</b> 与法兰西不同，黑方的轻子（象）不会被自己的兵困住——因为 c6+d5 结构不挡 c8-h3 斜线。<br><br><b>代价：</b> 黑方出子稍慢（c6 走了两次兵），局面偏被动。',
+      en: '<b>Why the Caro-Kann?</b> One of the most solid semi-open defenses. Black supports d5 with c6, then develops the light bishop to f5/g4 before castling.<br><br><b>Key idea: solid pawn structure.</b> Unlike the French, the light-squared bishop is not trapped — c6+d5 doesn\'t block the c8-h3 diagonal.<br><br><b>Cost:</b> Slower development (c6 played before d5), position can be passive.'
+    },
+
+    moves: [
+      { san: 'e4', principle: 'center', comment: { zh: '<b>1.e4 —— 占中心。</b>', en: '<b>1.e4 — Seize the center.</b>' } },
+      { san: 'c6', principle: 'structure', comment: { zh: '<b>1...c6 —— 准备 d5。</b> 卡罗坎的标志。先 c6 支撑，下一步 d5 打中心。', en: '<b>1...c6 — Preparing d5.</b> The signature move. Supports d5 in advance.' } },
+      { san: 'd4', principle: 'center', comment: { zh: '<b>2.d4 —— 白方占大中心。</b>', en: '<b>2.d4 — White claims the center.</b>' } },
+      { san: 'd5', principle: 'center', comment: { zh: '<b>2...d5 —— 对抗中心。</b> 黑方正式挑战 e4 兵。', en: '<b>2...d5 — Challenge the center.</b> Black contests e4.' } },
+      { san: 'Nc3', principle: 'develop', comment: { zh: '<b>3.Nc3 —— 出马保 e4。</b> 经典应对。也可走 Nd2 或 e5（进兵变着）。', en: '<b>3.Nc3 — Develop and defend e4.</b> Classical. Nd2 or e5 (Advance) are alternatives.' } },
+      { san: 'dxe4', principle: 'structure', comment: { zh: '<b>3...dxe4 —— 交换。</b> 卡罗坎的标准走法，黑方先交换再出子。', en: '<b>3...dxe4 — Exchange.</b> Standard Caro-Kann, trade then develop.' } }
+    ],
+
+    variations: [
+      {
+        name: '进兵变着', nameEn: 'Advance Variation',
+        moves: ['e4', 'c6', 'd4', 'd5', 'e5'],
+        style: { zh: '空间压制型', en: 'Spatial, crushing' },
+        note: { zh: '<b>白方进 e5 压制。</b> 白方获得空间优势，黑方要在 g6 打击。局面封闭，适合局面型棋手。', en: '<b>White advances e5.</b> Space advantage, Black attacks with g6. Closed, positional play.' }
+      },
+      {
+        name: '交换变着', nameEn: 'Exchange Variation',
+        moves: ['e4', 'c6', 'd4', 'd5', 'exd5', 'cxd5'],
+        style: { zh: '平稳型', en: 'Solid, equal' },
+        note: { zh: '<b>简单交换。</b> 局面均势，黑方兵结构稳固。适合求稳的黑方。', en: '<b>Simple exchange.</b> Equal positions, solid for Black.' }
+      }
+    ],
+
+    middlegame: {
+      whitePlan: { zh: '利用空间优势压制，在王翼或后翼突破。', en: 'Use space advantage, break on kingside or queenside.' },
+      blackPlan: { zh: '完成出子，用 c8 象在斜线活跃，伺机在后翼反击。', en: 'Complete development, activate c8 bishop, counter on queenside.' },
+      whiteStrength: '空间优势', blackStrength: '兵结构稳固', keySquares: ['e5', 'c5', 'f5']
+    },
+
+    traps: [
+      {
+        name: '卡罗坎盲点陷阱',
+        fen: 'rnbqkbnr/pp2pppp/2p5/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3',
+        setup: 'e4 c6 Nf3 d5',
+        trapLine: ['exd5', 'cxd5', 'Bb5+', 'Nc6', 'd4', 'e6'],
+        victim: 'b',
+        lesson: { zh: '黑方要注意 Bb5+ 的牵制，及时 Nc6 防御。', en: 'Black must watch Bb5+ pin, play Nc6 to defend.' }
+      }
+    ],
+
+    quiz: [
+      {
+        question: { zh: '卡罗坎防御的核心优势是什么？', en: 'What is the main advantage of the Caro-Kann?' },
+        options: [
+          { text: { zh: '快速攻击白方王', en: 'Fast attack on white king' }, correct: false, explain: { zh: '不，卡罗坎是稳健型防御，不是攻击型。', en: 'No, Caro-Kann is solid, not aggressive.' } },
+          { text: { zh: '象不会被自己的兵困住', en: 'Bishop is not trapped by own pawns' }, correct: true, explain: { zh: '对！与法兰西不同，c6+d5 结构不挡 c8 象的斜线。', en: 'Correct! Unlike French, c6+d5 doesn\'t block the bishop.' } },
+          { text: { zh: '能快速将杀白方', en: 'Can quickly checkmate white' }, correct: false, explain: { zh: '不对，卡罗坎是防御型开局。', en: 'No, Caro-Kann is defensive.' } }
+        ]
+      }
+    ]
+  },
+
+  // ============================================================
+  // 8. 彼得罗夫防御（俄罗斯防御）
+  // ============================================================
+  {
+    id: 'petrov',
+    eco: 'C42',
+    name: '彼得罗夫防御',
+    nameEn: 'Petrov Defense',
+
+    strategy: {
+      zh: '<b>为什么走彼得罗夫？</b> 黑方第二步就反击 e4 兵（2...Nf6），而不是被动防守 e5。<br><br><b>核心思想：以攻代守。</b> 与对称的 2...Nc6 不同，Nf6 直接威胁 e4，逼白方应对。如果白方走得不好，黑方甚至能反先。<br><br><b>特点：</b> 局面均势偏枯燥，但极其稳固。擅长防守的棋手喜欢用它。',
+      en: '<b>Why the Petrov?</b> Black counterattacks e4 immediately (2...Nf6) instead of passively defending e5.<br><br><b>Key idea: counterattack.</b> Unlike 2...Nc6, Nf6 directly threatens e4, forcing White to respond. With inaccurate play, Black can even seize initiative.<br><br><b>Character:</b> Equal and dry, but extremely solid. Defensive players love it.'
+    },
+
+    moves: [
+      { san: 'e4', principle: 'center', comment: { zh: '<b>1.e4 —— 占中心。</b>', en: '<b>1.e4 — Center.</b>' } },
+      { san: 'e5', principle: 'center', comment: { zh: '<b>1...e5 —— 对称占中心。</b>', en: '<b>1...e5 — Symmetric center.</b>' } },
+      { san: 'Nf3', principle: 'develop', comment: { zh: '<b>2.Nf3 —— 攻击 e5。</b>', en: '<b>2.Nf3 — Attack e5.</b>' } },
+      { san: 'Nf6', principle: 'develop', comment: { zh: '<b>2...Nf6 —— 反击 e4！</b> 这就是彼得罗夫的精髓——不守 e5，反攻 e4。', en: '<b>2...Nf6 — Counterattack e4!</b> The essence of Petrov — don\'t defend e5, attack e4 instead.' } }
+    ],
+
+    variations: [
+      {
+        name: '主变', nameEn: 'Main Line',
+        moves: ['e4', 'e5', 'Nf3', 'Nf6', 'Nxe5', 'd6', 'Nf3', 'Nxe4', 'd4', 'd5', 'Nd3'],
+        style: { zh: '均势型', en: 'Equal' },
+        note: { zh: '<b>双方交换马。</b> 局面均势，黑方兵结构稍好。', en: '<b>Knights exchanged.</b> Equal, Black has slightly better pawns.' }
+      }
+    ],
+
+    middlegame: {
+      whitePlan: { zh: '利用出子先手施压，在中心或王翼扩大优势。', en: 'Use tempo to pressure, expand in center or kingside.' },
+      blackPlan: { zh: '稳固防守，伺机在后翼反击，利用对称结构求和。', en: 'Solid defense, counter on queenside, use symmetry to equalize.' },
+      whiteStrength: '出子先手', blackStrength: '对称稳固', keySquares: ['e4', 'e5', 'd5']
+    },
+
+    traps: [],
+    quiz: [
+      {
+        question: { zh: '彼得罗夫防御与对称防御(2...Nc6)的根本区别？', en: 'What fundamentally differs Petrov from 2...Nc6?' },
+        options: [
+          { text: { zh: 'Nf6 反击 e4 而非防守 e5', en: 'Nf6 attacks e4 instead of defending e5' }, correct: true, explain: { zh: '对！以攻代守是彼得罗夫的核心。', en: 'Correct! Counterattack is the core idea.' } },
+          { text: { zh: 'Nf6 攻击白方王', en: 'Nf6 attacks white king' }, correct: false, explain: { zh: '不，Nf6 是反击 e4 兵。', en: 'No, Nf6 counterattacks the e4 pawn.' } }
+        ]
+      }
+    ]
+  },
+
+  // ============================================================
+  // 9. 苏格兰开局
+  // ============================================================
+  {
+    id: 'scotch',
+    eco: 'C44',
+    name: '苏格兰开局',
+    nameEn: 'Scotch Game',
+
+    strategy: {
+      zh: '<b>为什么走苏格兰？</b> 白方第三步就交换中心兵（3.d4），快速打开局面。<br><br><b>核心思想：中心交换后快速出子。</b> 与意大利/西班牙不同，白方不保留中心张力，而是直接交换——局面更开放，出子更快。<br><br><b>风格：</b> 适合喜欢开放局面、快速出子的棋手。卡斯帕罗夫曾用它赢过世界冠军赛。',
+      en: '<b>Why the Scotch?</b> White exchanges center pawns on move 3 (3.d4), opening the position quickly.<br><br><b>Key idea: rapid development after central exchange.</b> Unlike Italian/Spanish, White releases central tension immediately — more open, faster development.<br><br><b>Style:</b> For players who like open positions. Kasparov used it in World Championship matches.'
+    },
+
+    moves: [
+      { san: 'e4', principle: 'center', comment: { zh: '<b>1.e4 —— 占中心。</b>', en: '<b>1.e4 — Center.</b>' } },
+      { san: 'e5', principle: 'center', comment: { zh: '<b>1...e5 —— 对称。</b>', en: '<b>1...e5 — Symmetric.</b>' } },
+      { san: 'Nf3', principle: 'develop', comment: { zh: '<b>2.Nf3 —— 攻 e5。</b>', en: '<b>2.Nf3 — Attack e5.</b>' } },
+      { san: 'Nc6', principle: 'develop', comment: { zh: '<b>2...Nc6 —— 保 e5。</b>', en: '<b>2...Nc6 — Defend e5.</b>' } },
+      { san: 'd4', principle: 'center', comment: { zh: '<b>3.d4 —— 中心交换！</b> 这就是苏格兰开局。白方主动打开中心。', en: '<b>3.d4 — Central exchange!</b> The Scotch. White opens the center immediately.' } },
+      { san: 'exd4', principle: 'structure', comment: { zh: '<b>3...exd4 —— 交换。</b> 标准走法。黑方也可以不换走 3...d6。', en: '<b>3...exd4 — Exchange.</b> Standard. Black can also decline with 3...d6.' } }
+    ],
+
+    variations: [
+      {
+        name: '苏格兰弃兵', nameEn: 'Scotch Gambit',
+        moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Bc4'],
+        style: { zh: '尖锐进攻型', en: 'Sharp, aggressive' },
+        note: { zh: '<b>白方出象不回吃。</b> 弃兵换取出子优势，攻击 f7。适合进攻型棋手。', en: '<b>White develops bishop instead of recapturing.</b> Gambit for development, attacks f7.' }
+      }
+    ],
+
+    middlegame: {
+      whitePlan: { zh: '利用 d 线出子优势，在中心和王翼进攻。', en: 'Use d-file development, attack center and kingside.' },
+      blackPlan: { zh: '稳固出子，利用 d4 兵作为反击目标。', en: 'Solid development, target the d4 pawn.' },
+      whiteStrength: '出子领先', blackStrength: '多一兵(若接受弃兵)', keySquares: ['d4', 'd5', 'f7']
+    },
+
+    traps: [],
+    quiz: [
+      {
+        question: { zh: '苏格兰开局与意大利开局的主要区别？', en: 'Main difference between Scotch and Italian?' },
+        options: [
+          { text: { zh: '苏格兰第3步就交换中心兵(d4 exd4)', en: 'Scotch exchanges center pawn on move 3' }, correct: true, explain: { zh: '对！意大利保留中心张力(3.Bc4),苏格兰直接交换。', en: 'Correct! Italian keeps tension (Bc4), Scotch exchanges.' } },
+          { text: { zh: '苏格兰走后翼', en: 'Scotch plays queenside' }, correct: false, explain: { zh: '不，苏格兰也是王兵开局。', en: 'No, Scotch is also a king pawn opening.' } }
+        ]
+      }
+    ]
+  },
+
+  // ============================================================
+  // 10. 卡塔兰开局
+  // ============================================================
+  {
+    id: 'catalan',
+    eco: 'E00',
+    name: '卡塔兰开局',
+    nameEn: 'Catalan Opening',
+
+    strategy: {
+      zh: '<b>为什么走卡塔兰？</b> 白方走 d4 + c4 + g3，用侧翼出象(g2)控制长斜线。<br><br><b>核心思想：侧翼象 + 中心压力。</b> g2 象瞄准 h1-a8 斜线，配合 c4+d4 给黑方中心施压。这是现代开局理论中最流行的白方体系之一。<br><br><b>风格：</b> 局面型，注重子力协调和长线规划。适合喜欢战略对抗的棋手。',
+      en: '<b>Why the Catalan?</b> White plays d4 + c4 + g3, using a fianchettoed bishop (g2) to control the long diagonal.<br><br><b>Key idea: fianchetto + central pressure.</b> The g2 bishop aims at h1-a8, combined with c4+d4 to pressure Black\'s center. One of the most popular White systems in modern theory.<br><br><b>Style:</b> Positional, coordination and long-term planning.'
+    },
+
+    moves: [
+      { san: 'd4', principle: 'center', comment: { zh: '<b>1.d4 —— 后兵占中心。</b>', en: '<b>1.d4 — Queen pawn center.</b>' } },
+      { san: 'Nf6', principle: 'develop', comment: { zh: '<b>1...Nf6 —— 出马控 e4。</b>', en: '<b>1...Nf6 — Develop, control e4.</b>' } },
+      { san: 'c4', principle: 'center', comment: { zh: '<b>2.c4 —— 后翼兵冲击。</b>', en: '<b>2.c4 — Queenside advance.</b>' } },
+      { san: 'e6', principle: 'structure', comment: { zh: '<b>2...e6 —— 支撑 d5。</b>', en: '<b>2...e6 — Support d5.</b>' } },
+      { san: 'g3', principle: 'structure', comment: { zh: '<b>3.g3 —— 卡塔兰的标志！</b> 准备 Bg2 控长斜线。', en: '<b>3.g3 — The Catalan signature!</b> Preparing Bg2 for the long diagonal.' } },
+      { san: 'd5', principle: 'center', comment: { zh: '<b>3...d5 —— 打中心。</b> 黑方也可以走 b6（开放卡塔兰）。', en: '<b>3...d5 — Center. Black can also play b6 (Open Catalan).</b>' } }
+    ],
+
+    variations: [
+      {
+        name: '封闭卡塔兰', nameEn: 'Closed Catalan',
+        moves: ['d4', 'Nf6', 'c4', 'e6', 'g3', 'd5', 'Bg2', 'Be7', 'Nf3', 'O-O'],
+        style: { zh: '局面型', en: 'Positional' },
+        note: { zh: '<b>双方封闭中心。</b> 白方用 g2 象施压，黑方稳固防守。长线战略对抗。', en: '<b>Closed center.</b> White pressures with g2 bishop, Black defends solidly.' }
+      },
+      {
+        name: '开放卡塔兰', nameEn: 'Open Catalan',
+        moves: ['d4', 'Nf6', 'c4', 'e6', 'g3', 'd5', 'Bg2', 'dxc4'],
+        style: { zh: '动态型', en: 'Dynamic' },
+        note: { zh: '<b>黑方吃 c4。</b> 白方后续力争赢回 c4 兵，同时利用出子优势。', en: '<b>Black takes c4.</b> White fights to regain the pawn while using development lead.' }
+      }
+    ],
+
+    middlegame: {
+      whitePlan: { zh: '利用 g2 象的长斜线压力，在中心或后翼突破。', en: 'Use g2 bishop pressure on the diagonal, break in center or queenside.' },
+      blackPlan: { zh: '稳固中心，完成后翼出子，伺机在后翼反击 c4。', en: 'Solid center, complete development, counter on c4.' },
+      whiteStrength: '侧翼象长斜线', blackStrength: '中心兵数', keySquares: ['d5', 'c4', 'e4']
+    },
+
+    traps: [],
+    quiz: [
+      {
+        question: { zh: '卡塔兰开局的核心武器是什么？', en: 'What is the Catalan\'s key weapon?' },
+        options: [
+          { text: { zh: '侧翼出的 g2 象控制长斜线', en: 'Fianchettoed g2 bishop on the long diagonal' }, correct: true, explain: { zh: '对！g2 象配合 c4+d4 给黑方巨大压力。', en: 'Correct! g2 bishop combined with c4+d4 pressures Black.' } },
+          { text: { zh: '后翼弃兵攻击', en: 'Queenside pawn storm' }, correct: false, explain: { zh: '不，卡塔兰是局面型，不是后翼冲兵。', en: 'No, Catalan is positional, not a pawn storm.' } }
+        ]
+      }
+    ]
   }
 
 ];

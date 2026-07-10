@@ -21,25 +21,25 @@
  */
 var Curriculum = (function () {
 
-  // 三个等级（无基础等级，直接开局教学）
+  // 四个等级（直接开局教学）
   var TIERS = [
     {
       id: 'tier1', color: '#769656', badge: 'badge-green',
       name: { zh: '开放型开局', en: 'Open Games' },
       desc: { zh: 'e4 e5 体系 · 双方正面争夺中心', en: 'e4 e5 · Direct central contest' },
-      openings: ['italian', 'ruy_lopez']
+      openings: ['italian', 'ruy_lopez', 'scotch', 'petrov']
     },
     {
       id: 'tier2', color: '#4a8edc', badge: 'badge-blue',
       name: { zh: '半开放型开局', en: 'Semi-Open Games' },
       desc: { zh: '黑方反击 · 不对称的复杂局面', en: 'Black counterattacks · Asymmetric play' },
-      openings: ['sicilian', 'french']
+      openings: ['sicilian', 'french', 'caro_kann']
     },
     {
       id: 'tier3', color: '#8e6dc4', badge: 'badge-purple',
       name: { zh: '封闭型开局', en: 'Closed Games' },
       desc: { zh: 'd4 体系 · 战略深邃的阵地战', en: 'd4 · Strategic positional play' },
-      openings: ['queens_gambit', 'kings_gambit']
+      openings: ['queens_gambit', 'kings_gambit', 'catalan']
     }
   ];
 

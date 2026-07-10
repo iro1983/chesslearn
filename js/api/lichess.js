@@ -251,6 +251,22 @@ var Lichess = (function () {
     }, cb);
   }
 
+  // 开局探索器：lichess 大众对局统计(对标官方 /opening,必须 Token)
+  // opts: speeds(时间制), ratings(级别), moves(走法数)
+  function getExplorerLichess(fen, opts, cb) {
+    if (!hasToken()) { cb(false, { error: 'no_token' }); return; }
+    opts = opts || {};
+    var moves = opts.moves != null ? opts.moves : 12;
+    var params = 'fen=' + encodeURIComponent(fen) + '&moves=' + moves;
+    if (opts.speeds) params += '&speeds=' + opts.speeds;
+    if (opts.ratings) params += '&ratings=' + opts.ratings;
+    request(EXPLORER + '/lichess?' + params, {
+      withAuth: true,
+      ttl: CACHE_TTL.explorer
+    }, cb);
+  }
+  }
+
   function clearCache() { cache = {}; }
 
   return {
@@ -264,6 +280,7 @@ var Lichess = (function () {
     listUserStudies: listUserStudies,
     exportUserStudies: exportUserStudies,
     getExplorerMasters: getExplorerMasters,
+    getExplorerLichess: getExplorerLichess,
     // token
     setToken: setToken,
     getToken: getToken,
