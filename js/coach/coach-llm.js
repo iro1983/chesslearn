@@ -271,7 +271,7 @@ window.CoachLLM = (function () {
     return withTimeout(function () { return fetch(healthUrl, {
       method: 'GET',
       headers: { 'Accept': 'application/json' }
-    }); }, 'Worker health', 8000).then(function (response) {
+    }); }, 'Worker health', 3000).then(function (response) {
       return response.text().then(function (text) {
         if (!response.ok) throw new Error('Worker health HTTP ' + response.status);
         return { ok: true, status: response.status, text: text };
@@ -286,39 +286,45 @@ window.CoachLLM = (function () {
     var key = String(apiKey || config.apiKey || '').trim();
     if (!key) return Promise.reject(new Error('请先填写 API Key'));
 
+    function probeApi() {
+      return withTimeout(function () { return fetch(provider.chatUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + key,
+          'Accept': 'text/event-stream'
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          messages: [{ role: 'user', content: '只回复 OK' }],
+          stream: true,
+          max_tokens: 4
+        })
+      }).then(function (response) {
+        if (!response.ok) {
+          return response.text().then(function (text) {
+            var detail = text ? '：' + text.substring(0, 180) : '';
+            throw new Error('HTTP ' + response.status + detail);
+          });
+        }
+        if (!response.body || !response.body.getReader) {
+          return { ok: true, status: response.status, text: '' };
+        }
+        var reader = response.body.getReader();
+        return reader.read().then(function (result) {
+          try { reader.cancel(); } catch (e) {}
+          return { ok: true, status: response.status, text: result && result.value ? result.value : '' };
+        });
+      });
+      }, 'SenseNova test', TEST_TIMEOUT_MS);
+    }
+
     return checkProxy().then(function (health) {
       if (onStage) onStage('proxy', health);
-      return withTimeout(function () { return fetch(provider.chatUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + key,
-        'Accept': 'text/event-stream'
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        messages: [{ role: 'user', content: '只回复 OK' }],
-        stream: true,
-        max_tokens: 4
-      })
-    }).then(function (response) {
-      if (!response.ok) {
-        return response.text().then(function (text) {
-          var detail = text ? '：' + text.substring(0, 180) : '';
-          throw new Error('HTTP ' + response.status + detail);
-        });
-      }
-      if (!response.body || !response.body.getReader) {
-        return { ok: true, status: response.status, text: '' };
-      }
-      var reader = response.body.getReader();
-      return reader.read().then(function (result) {
-        try { reader.cancel(); } catch (e) {}
-        return { ok: true, status: response.status, text: result && result.value ? result.value : '' };
-      });
-        });
-      }, 'SenseNova test', TEST_TIMEOUT_MS);
-    });
+    }, function (error) {
+      // 健康检查只是诊断信息，不能阻断真正的 API Key 请求。
+      if (onStage) onStage('proxy-timeout', error);
+    }).then(probeApi);
   }
 
   // ---- OpenAI 兼容格式（DeepSeek / OpenAI / 自定义） ----

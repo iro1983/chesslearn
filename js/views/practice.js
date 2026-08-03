@@ -551,6 +551,48 @@ var PracticeView = (function () {
       };
     }
 
+    // 直接对局仍然保留“最佳走法”提示，但不把它变成确认步骤。
+    // 使用本地 Minimax 计算，LLM 或网络故障不会影响棋盘操作。
+    function refreshFreeBestAnalysis() {
+      coachState.freeBestAnalysis = null;
+      if (!gameStarted || trainingMode !== 'FREE' || game.turn() !== playerColor) return;
+
+      var fen = game.fen();
+      var move = null;
+      try { move = ChessAI.getMove(game, mmDifficulty); } catch (e) { move = null; }
+      if (!move) return;
+
+      var uci = move.from + move.to + (move.promotion || '');
+      var applied = CoachAnalysis.applyMove(fen, uci);
+      if (!applied) return;
+      var piece = game.get(move.from);
+      var best = CoachCore.createPieceMoveScore(
+        uci,
+        move.to,
+        move.san || uci,
+        0,
+        null,
+        0,
+        CoachCore.MoveQuality.BEST,
+        !!move.captured,
+        !!move.san && (move.san.indexOf('+') >= 0 || move.san.indexOf('#') >= 0),
+        []
+      );
+      coachState.freeBestAnalysis = CoachCore.createPieceAnalysis(
+        '',
+        fen,
+        move.from,
+        piece ? CoachCore.pieceChineseName(piece) : '棋子',
+        playerColor,
+        best,
+        [best],
+        [],
+        0,
+        '本地引擎建议；你仍可直接走自己的棋，不需要确认。'
+      );
+      coachState.freeBestAnalysis.fenAfter = applied.fen;
+    }
+
     function cleanupCoach() {
       sessionAlive = false;
       invalidatePendingRequests(true);
@@ -768,16 +810,17 @@ var PracticeView = (function () {
         if (stage === 'proxy') {
           status.textContent = '✅ 代理已连接，正在验证 API Key…';
           status.style.color = 'var(--text-secondary)';
+        } else if (stage === 'proxy-timeout') {
+          status.textContent = '代理健康检查无响应，正在直接验证 API Key…';
+          status.style.color = 'var(--text-secondary)';
         }
       }).then(function (result) {
         status.textContent = '✅ API 已连接（HTTP ' + result.status + '）';
         status.style.color = 'var(--green-dark)';
       }).catch(function (error) {
         var message = error && error.message ? error.message : '连接失败';
-        if (/Worker health/i.test(message) && /timeout/i.test(message)) {
-          message = '代理检查超时：请刷新页面后重试';
-        } else if (/SenseNova test/i.test(message) && /timeout/i.test(message)) {
-          message = '代理已连接，但商汤未及时返回；请检查 API Key、模型权限或额度';
+        if (/SenseNova test/i.test(message) && /timeout/i.test(message)) {
+          message = 'API Key 直连测试超时：请检查 key、模型权限或额度';
         } else if (/timeout/i.test(message)) {
           message = '测试超时（30秒）：商汤未及时返回，请检查 API Key、额度后重试';
         }
@@ -879,6 +922,11 @@ var PracticeView = (function () {
 
       updateCoachStatus();
       updateCoachSidePanel();
+
+      if (trainingMode === 'FREE' && playerColor === 'w') {
+        refreshFreeBestAnalysis();
+        updateCoachSidePanel();
+      }
 
       if (playerColor === 'b') {
         coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
@@ -989,6 +1037,7 @@ var PracticeView = (function () {
         var freeRecord = recordMove(evt.fenBefore, evt.move, evt.fenAfter);
         if (freeRecord) coachState.moveHistory.push(freeRecord);
         coachState.lectureText = '';
+        coachState.freeBestAnalysis = null;
         if (evt.move && evt.move.color === playerColor) {
           coachState.freeLastMove = {
             notation: evt.move.san,
@@ -1075,6 +1124,7 @@ var PracticeView = (function () {
             coachState.pieceAnalysis = null;
             coachState.candidateAnalysis = null;
             setAnalysisBusy(false);
+            refreshFreeBestAnalysis();
             updateCoachSidePanel();
             return;
           }
@@ -1114,6 +1164,7 @@ var PracticeView = (function () {
             coachState.pieceAnalysis = null;
             coachState.candidateAnalysis = null;
             setAnalysisBusy(false);
+            refreshFreeBestAnalysis();
             updateCoachSidePanel();
           }
         }
@@ -1322,6 +1373,30 @@ var PracticeView = (function () {
             coachState.lectureText = '讲解服务暂不可用，已保留对局结果。';
             updateCoachLecture();
           });
+        } else if (source === 'free-best' && coachState.freeBestAnalysis) {
+          var fb = coachState.freeBestAnalysis;
+          var fbMove = fb.bestMove;
+          CoachLLM.explainCandidate(
+            fbMove.notation,
+            CoachCore.MoveQuality.BEST,
+            0,
+            fb.fen,
+            [],
+            function (text) {
+              if (!lectureIsCurrent()) return;
+              coachState.lectureText = text;
+              updateCoachLecture();
+            }
+          ).then(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            updateCoachLecture();
+          }).catch(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            coachState.lectureText = 'AI 讲解暂不可用，但本地最佳走法仍然保留。';
+            updateCoachLecture();
+          });
         }
       }, 0);
     }
@@ -1424,6 +1499,17 @@ function updateCoachSidePanel() {
 
       if (trainingMode === 'FREE' &&
           coachState.uiState === CoachCore.CoachUiState.USER_TURN_IDLE &&
+          coachState.freeBestAnalysis) {
+        var freeEmpty = panel.querySelector('.coach-empty');
+        if (freeEmpty) freeEmpty.remove();
+        panel.innerHTML += '<div class="coach-panel-section">' +
+          CoachUI.renderPieceAnalysis(coachState.freeBestAnalysis) + '</div>';
+        panel.innerHTML += '<button class="btn btn-secondary" id="coachExplainFreeBestBtn" style="width:100%;margin-top:8px">💬 ' +
+          (lang === 'zh' ? 'AI 讲解最佳走法' : 'Explain best move') + '</button>';
+      }
+
+      if (trainingMode === 'FREE' &&
+          coachState.uiState === CoachCore.CoachUiState.USER_TURN_IDLE &&
           coachState.freeLastMove) {
         panel.innerHTML += '<button class="btn btn-secondary" id="coachExplainFreeBtn" style="width:100%;margin-top:8px">💬 ' +
           (lang === 'zh' ? 'AI 讲解上一手' : 'Explain last move') + '</button>';
@@ -1444,6 +1530,8 @@ function updateCoachSidePanel() {
       if (candidateExplainBtn) candidateExplainBtn.onclick = function () { triggerCoachLecture('candidate'); };
       var freeExplainBtn = panel.querySelector('#coachExplainFreeBtn');
       if (freeExplainBtn) freeExplainBtn.onclick = function () { triggerCoachLecture('free'); };
+      var freeBestExplainBtn = panel.querySelector('#coachExplainFreeBestBtn');
+      if (freeBestExplainBtn) freeBestExplainBtn.onclick = function () { triggerCoachLecture('free-best'); };
       var confirmBtn = panel.querySelector('#coachConfirmBtn');
       if (confirmBtn) confirmBtn.onclick = onCoachConfirm;
 	    }
@@ -1493,10 +1581,15 @@ function updateCoachSidePanel() {
       coachState.candidateAnalysis = null;
       coachState.candidateMove = null;
       coachState.freeLastMove = null;
+      coachState.freeBestAnalysis = null;
       thinking = false;
       setAnalysisBusy(false);
       updateCoachStatus();
       updateCoachSidePanel();
+      if (game.turn() === playerColor && trainingMode === 'FREE') {
+        refreshFreeBestAnalysis();
+        updateCoachSidePanel();
+      }
       if (game.turn() !== playerColor) {
         aiTimer = setTimeout(function () {
           aiTimer = null;
