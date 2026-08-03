@@ -3,8 +3,13 @@
  * 两个入口：对局训练（人机对弈）+ 自由探索（开局识别）
  */
 var PracticeView = (function () {
+  var activeDestroy = null;
 
   function render(container) {
+    if (activeDestroy) {
+      activeDestroy();
+      activeDestroy = null;
+    }
     var lang = I18N.getLang();
     container.innerHTML =
       '<h1 class="page-title">' + (lang === 'zh' ? '练习' : 'Practice') + '</h1>' +
@@ -24,6 +29,16 @@ var PracticeView = (function () {
       '<div class="tile-name-en">' + (lang === 'zh' ? '与 AI 对弈，3 档难度' : 'Play AI at 3 levels') + '</div>';
     trainCard.onclick = function () { renderTrain(container); };
 
+    var coachCard = document.createElement('div');
+    coachCard.className = 'path-tile';
+    coachCard.style.cursor = 'pointer';
+    coachCard.style.borderColor = '#7c3aed';
+    coachCard.innerHTML =
+      '<div style="font-size:32px;margin-bottom:8px">🧠</div>' +
+      '<div class="tile-name">' + (lang === 'zh' ? '思考教练' : 'Thinking Coach') + '</div>' +
+      '<div class="tile-name-en">' + (lang === 'zh' ? '选子分析 · 候选着评估 · 复盘' : 'Analyze pieces, evaluate candidates, review') + '</div>';
+    coachCard.onclick = function () { renderCoach(container); };
+
     var exploreCard = document.createElement('div');
     exploreCard.className = 'path-tile';
     exploreCard.style.cursor = 'pointer';
@@ -34,9 +49,17 @@ var PracticeView = (function () {
     exploreCard.onclick = function () { renderExplore(container); };
 
     grid.appendChild(trainCard);
+    grid.appendChild(coachCard);
     grid.appendChild(exploreCard);
     container.appendChild(grid);
-    return null;
+    return {
+      destroy: function () {
+        if (activeDestroy) {
+          activeDestroy();
+          activeDestroy = null;
+        }
+      }
+    };
   }
 
   // ============ 对局训练 ============
@@ -436,6 +459,966 @@ var PracticeView = (function () {
       ml.scrollTop = ml.scrollHeight;
     }
     update();
+  }
+
+  // ============ 思考教练 ============
+  function renderCoach(container) {
+    var lang = I18N.getLang();
+    var game = new Chess();
+    var boardApi = null;
+    var playerColor = 'w';
+    var useEngine = 'stockfish';
+    var sfLevel = 4;
+    var mmDifficulty = 'medium';
+    var trainingMode = 'GUIDED';
+    var coachState = CoachCore.createInitialState();
+    var stockfishEngine = null;
+    var sfReady = false;
+    var thinking = false;
+    var gameStarted = false;
+    var timerInt = null;
+    var startTime = 0;
+    var analysisPanel = null;
+    var lectureTimeout = null;
+    var analysisBusy = false;
+    var requestSerial = 0;
+    var sessionSerial = 0;
+    var sessionAlive = true;
+    var pendingRequest = null;
+    var undoBtn = null;
+    var resignBtn = null;
+    var aiTimer = null;
+
+    function invalidatePendingRequests(stopEngine) {
+      requestSerial++;
+      pendingRequest = null;
+      analysisBusy = false;
+      if (stopEngine && stockfishEngine && stockfishEngine.stop) stockfishEngine.stop();
+      if (lectureTimeout) {
+        clearTimeout(lectureTimeout);
+        lectureTimeout = null;
+      }
+    }
+
+    function newRequest(kind, fen, extra) {
+      var token = {
+        serial: ++requestSerial,
+        session: sessionSerial,
+        kind: kind,
+        fen: fen,
+        extra: extra || {}
+      };
+      pendingRequest = token;
+      return token;
+    }
+
+    function isCurrentRequest(token) {
+      return !!token && sessionAlive && token.session === sessionSerial &&
+        token.serial === requestSerial;
+    }
+
+    function isCurrentSession(token) {
+      return sessionAlive && token && token.session === sessionSerial;
+    }
+
+    function setAnalysisBusy(value) {
+      analysisBusy = !!value;
+      if (undoBtn) undoBtn.disabled = analysisBusy || thinking || !gameStarted;
+      if (resignBtn) resignBtn.disabled = !gameStarted;
+      if (boardApi && boardApi.setReadonly) {
+        boardApi.setReadonly(analysisBusy || thinking || !gameStarted ||
+          (trainingMode === 'GUIDED' && game.turn() !== playerColor));
+      }
+    }
+
+    function recordMove(fenBefore, move, fenAfter) {
+      if (!move) return null;
+      return {
+        from: move.from,
+        to: move.to,
+        promotion: move.promotion,
+        san: move.san,
+        fenBefore: fenBefore,
+        fenAfter: fenAfter,
+        color: move.color
+      };
+    }
+
+    function cleanupCoach() {
+      sessionAlive = false;
+      invalidatePendingRequests(true);
+      if (timerInt) { clearInterval(timerInt); timerInt = null; }
+      if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+      if (stockfishEngine && stockfishEngine.quit) stockfishEngine.quit();
+      stockfishEngine = null;
+      if (activeDestroy === cleanupCoach) activeDestroy = null;
+    }
+
+    activeDestroy = cleanupCoach;
+
+    container.innerHTML = '';
+    var backBtn = mkBtn('← ' + (lang === 'zh' ? '返回练习' : 'Back'), function () {
+      cleanupCoach();
+      render(container);
+    });
+    backBtn.style.marginBottom = '16px';
+    container.appendChild(backBtn);
+
+    // 预启动 Stockfish
+    if (typeof StockfishEngine !== 'undefined') {
+      stockfishEngine = StockfishEngine.create();
+      stockfishEngine.init(function (ok) {
+        sfReady = !!ok;
+        if (!ok) {
+          var warn = document.getElementById('coachSfWarn');
+          if (warn) warn.style.display = 'block';
+        }
+      });
+    }
+
+    // 设置面板
+    var setup = document.createElement('div');
+    setup.className = 'card';
+    setup.style.maxWidth = '520px';
+    setup.innerHTML =
+      '<h2 style="font-size:18px;font-weight:800;margin-bottom:16px">🧠 ' + (lang === 'zh' ? '思考教练设置' : 'Coach Setup') + '</h2>' +
+
+      // 训练模式
+      '<div style="margin-bottom:16px">' +
+        '<div style="font-weight:700;margin-bottom:8px">' + (lang === 'zh' ? '训练模式' : 'Training Mode') + '</div>' +
+        '<div class="option-group" id="coachMode">' +
+          '<button class="option-btn active" data-mode="GUIDED">' + (lang === 'zh' ? '🎯 引导模式' : 'Guided') + '</button>' +
+          '<button class="option-btn" data-mode="FREE">' + (lang === 'zh' ? '🆓 自由模式' : 'Free') + '</button>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--text-muted);margin-top:6px">' +
+          (lang === 'zh' ? '引导模式：选子后自动分析；自由模式：只记录走法不分析' : 'Guided: auto-analyze on piece select; Free: record only') +
+        '</div>' +
+      '</div>' +
+
+      // 引擎选择
+      '<div style="margin-bottom:16px">' +
+        '<div style="font-weight:700;margin-bottom:8px">' + (lang === 'zh' ? '对手引擎' : 'Engine') + '</div>' +
+        '<div class="option-group" id="coachEngineSel">' +
+          '<button class="option-btn active" data-engine="stockfish">⚡ Stockfish 16</button>' +
+          '<button class="option-btn" data-engine="minimax">' + (lang === 'zh' ? '🐢 内置 Minimax' : '🐢 Built-in') + '</button>' +
+        '</div>' +
+        '<div id="coachSfWarn" style="display:none;font-size:12px;color:var(--warning);margin-top:6px;padding:8px;background:#fef5e7;border-radius:6px">' +
+          (lang === 'zh' ? '⚠ Stockfish 未就绪，请选 Minimax 或启动 serve.py' : '⚠ Stockfish not ready. Pick Minimax or use serve.py') +
+        '</div>' +
+      '</div>' +
+
+      // Stockfish 级别
+      '<div id="coachSfLevelBox" style="margin-bottom:16px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">' +
+          '<span style="font-weight:700">Stockfish ' + (lang === 'zh' ? '等级' : 'Level') + '</span>' +
+          '<span style="font-size:13px;color:var(--text-muted)">≈ ELO <b id="coachEloValue" style="color:var(--green-dark)">1600</b></span>' +
+        '</div>' +
+        '<div class="option-group" id="coachSfLevels">' +
+          '<button class="option-btn" data-sflvl="1">1</button>' +
+          '<button class="option-btn" data-sflvl="2">2</button>' +
+          '<button class="option-btn" data-sflvl="3">3</button>' +
+          '<button class="option-btn active" data-sflvl="4">4</button>' +
+          '<button class="option-btn" data-sflvl="5">5</button>' +
+          '<button class="option-btn" data-sflvl="6">6</button>' +
+          '<button class="option-btn" data-sflvl="7">7</button>' +
+          '<button class="option-btn" data-sflvl="8">8</button>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px" id="coachSfLevelDesc">' + (lang === 'zh' ? '中级 · 适合大多数玩家' : 'Intermediate') + '</div>' +
+      '</div>' +
+
+      // Minimax 难度
+      '<div id="coachMmLevelBox" style="display:none;margin-bottom:16px">' +
+        '<div style="font-weight:700;margin-bottom:8px">Minimax ' + (lang === 'zh' ? '难度' : 'Difficulty') + '</div>' +
+        '<div class="option-group" id="coachMmLevels">' +
+          '<button class="option-btn" data-mmlvl="easy">' + (lang === 'zh' ? '简单' : 'Easy') + '</button>' +
+          '<button class="option-btn active" data-mmlvl="medium">' + (lang === 'zh' ? '中等' : 'Medium') + '</button>' +
+          '<button class="option-btn" data-mmlvl="hard">' + (lang === 'zh' ? '困难' : 'Hard') + '</button>' +
+        '</div>' +
+      '</div>' +
+
+      // 执棋方
+      '<div style="margin-bottom:16px"><div style="font-weight:700;margin-bottom:8px">' + (lang === 'zh' ? '执棋方' : 'Play as') + '</div>' +
+        '<div class="option-group" id="coachColor">' +
+          '<button class="option-btn active" data-color="w">' + (lang === 'zh' ? '执白 ♔' : 'White ♔') + '</button>' +
+          '<button class="option-btn" data-color="b">' + (lang === 'zh' ? '执黑 ♚' : 'Black ♚') + '</button>' +
+        '</div>' +
+      '</div>' +
+
+      // LLM 配置（折叠）
+      '<div style="margin-bottom:16px">' +
+        '<details style="font-size:13px">' +
+          '<summary style="cursor:pointer;font-weight:700;color:var(--text-secondary)">' + (lang === 'zh' ? '🤖 AI 讲解设置（可选）' : '🤖 AI Explanation (optional)') + '</summary>' +
+          '<div style="margin-top:8px;padding:12px;background:var(--bg-alt);border-radius:var(--radius-sm)">' +
+            '<div style="margin-bottom:8px">' +
+              '<label style="font-weight:600;font-size:12px">' + (lang === 'zh' ? '提供商' : 'Provider') + '</label>' +
+              '<select id="coachLlmProvider" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px">' +
+                '<option value="">— ' + (lang === 'zh' ? '关闭' : 'Disabled') + ' —</option>' +
+                '<option value="deepseek">DeepSeek</option>' +
+                '<option value="openai">OpenAI</option>' +
+                '<option value="gemini">Gemini</option>' +
+                '<option value="anthropic">Anthropic</option>' +
+                '<option value="custom">' + (lang === 'zh' ? '自定义' : 'Custom') + '</option>' +
+              '</select>' +
+            '</div>' +
+            '<div style="margin-bottom:8px">' +
+              '<label style="font-weight:600;font-size:12px">API Key</label>' +
+              '<input type="password" id="coachLlmKey" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="sk-...">' +
+            '</div>' +
+            '<div style="margin-bottom:8px">' +
+              '<label style="font-weight:600;font-size:12px">Base URL ' + (lang === 'zh' ? '（可选）' : '(optional)') + '</label>' +
+              '<input type="text" id="coachLlmUrl" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="https://...">' +
+            '</div>' +
+            '<div style="margin-bottom:8px">' +
+              '<label style="font-weight:600;font-size:12px">' + (lang === 'zh' ? '模型名（可选）' : 'Model (optional)') + '</label>' +
+              '<input type="text" id="coachLlmModel" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="gpt-4o-mini">' +
+            '</div>' +
+          '</div>' +
+        '</details>' +
+      '</div>' +
+
+      '<button class="btn btn-primary btn-lg" id="coachStart" style="width:100%">' + (lang === 'zh' ? '开始教练模式 ▶' : 'Start Coach ▶') + '</button>';
+    container.appendChild(setup);
+
+    // 绑定事件
+    setup.querySelector('#coachMode').onclick = function (e) {
+      var b = e.target.closest('[data-mode]'); if (!b) return;
+      trainingMode = b.dataset.mode;
+      setup.querySelectorAll('#coachMode .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    };
+    setup.querySelector('#coachEngineSel').onclick = function (e) {
+      var b = e.target.closest('[data-engine]'); if (!b) return;
+      useEngine = b.dataset.engine;
+      setup.querySelectorAll('#coachEngineSel .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+      document.getElementById('coachSfLevelBox').style.display = useEngine === 'stockfish' ? 'block' : 'none';
+      document.getElementById('coachMmLevelBox').style.display = useEngine === 'stockfish' ? 'none' : 'block';
+    };
+    setup.querySelector('#coachSfLevels').onclick = function (e) {
+      var b = e.target.closest('[data-sflvl]'); if (!b) return;
+      sfLevel = parseInt(b.dataset.sflvl, 10);
+      setup.querySelectorAll('#coachSfLevels .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+      var cfg = LEVEL_DESC[sfLevel] || LEVEL_DESC[4];
+      var eloEl = document.getElementById('coachEloValue');
+      var descEl = document.getElementById('coachSfLevelDesc');
+      if (eloEl) eloEl.textContent = cfg.elo;
+      if (descEl) descEl.textContent = (lang === 'zh' ? cfg.zh : cfg.en);
+    };
+    setup.querySelector('#coachMmLevels').onclick = function (e) {
+      var b = e.target.closest('[data-mmlvl]'); if (!b) return;
+      mmDifficulty = b.dataset.mmlvl;
+      setup.querySelectorAll('#coachMmLevels .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    };
+    setup.querySelector('#coachColor').onclick = function (e) {
+      var b = e.target.closest('[data-color]'); if (!b) return;
+      playerColor = b.dataset.color;
+      setup.querySelectorAll('#coachColor .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    };
+
+    // 加载保存的 LLM 配置
+    if (typeof CoachLLM !== 'undefined') {
+      var llmCfg = CoachLLM.loadConfig();
+      if (llmCfg.enabled && llmCfg.provider) {
+        var provEl = document.getElementById('coachLlmProvider');
+        if (provEl) provEl.value = llmCfg.provider;
+        var keyEl = document.getElementById('coachLlmKey');
+        if (keyEl) keyEl.value = llmCfg.apiKey;
+        var urlEl = document.getElementById('coachLlmUrl');
+        if (urlEl) urlEl.value = llmCfg.baseUrl;
+        var modelEl = document.getElementById('coachLlmModel');
+        if (modelEl) modelEl.value = llmCfg.model;
+      }
+    }
+
+    setup.querySelector('#coachStart').onclick = startCoachGame;
+
+    function startCoachGame() {
+      // 保存 LLM 配置
+      if (typeof CoachLLM !== 'undefined') {
+        var prov = document.getElementById('coachLlmProvider').value;
+        CoachLLM.saveConfig({
+          provider: prov || 'deepseek',
+          apiKey: document.getElementById('coachLlmKey').value,
+          baseUrl: document.getElementById('coachLlmUrl').value,
+          model: document.getElementById('coachLlmModel').value,
+          enabled: !!prov
+        });
+      }
+
+      sessionSerial++;
+      sessionAlive = true;
+      invalidatePendingRequests(false);
+      gameStarted = true;
+      game.reset();
+      setup.remove();
+
+      // 初始化教练状态
+      coachState = CoachCore.createInitialState();
+      coachState.engineReady = sfReady;
+      coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+
+      // 布局
+      var layout = document.createElement('div');
+      layout.className = 'lesson-layout';
+
+      // 左侧：棋盘
+      var boardPanel = document.createElement('div');
+      boardPanel.className = 'lesson-board-panel';
+      var status = document.createElement('div');
+      status.className = 'status-bar';
+      status.id = 'coachStatus';
+      var boardContainer = document.createElement('div');
+      boardContainer.id = 'coachBoard';
+      var timerEl = document.createElement('div');
+      timerEl.style.cssText = 'font-size:13px;color:var(--text-secondary);font-weight:700';
+      var ctrl = document.createElement('div');
+      ctrl.className = 'btn-row';
+      undoBtn = mkBtn(lang === 'zh' ? '悔棋' : 'Undo', doCoachUndo);
+      resignBtn = mkBtn(lang === 'zh' ? '认输' : 'Resign', doCoachResign);
+      ctrl.append(undoBtn, resignBtn);
+      boardPanel.append(status, boardContainer, timerEl, ctrl);
+
+      // 右侧：分析面板
+      var sidePanel = document.createElement('div');
+      sidePanel.className = 'lesson-side';
+      sidePanel.id = 'coachSidePanel';
+      sidePanel.style.cssText = 'display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:calc(100vh - 120px)';
+
+      layout.append(boardPanel, sidePanel);
+      container.appendChild(layout);
+
+      // 挂载棋盘，使用 onSelect 回调
+      boardApi = ChessBoard.mount(boardContainer, {
+        game: game,
+        orientation: playerColor === 'w' ? 'white' : 'black',
+        onSelect: trainingMode === 'GUIDED' ? onCoachPieceSelect : null,
+        onChange: onCoachMove
+      });
+
+      startTime = Date.now();
+      timerInt = setInterval(function () {
+        var sec = Math.floor((Date.now() - startTime) / 1000);
+        timerEl.textContent = '⏱ ' + String(Math.floor(sec/60)).padStart(2,'0') + ':' + String(sec%60).padStart(2,'0');
+      }, 1000);
+
+      updateCoachStatus();
+      updateCoachSidePanel();
+
+      if (playerColor === 'b' && trainingMode === 'GUIDED') {
+        coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
+        updateCoachStatus();
+        updateCoachSidePanel();
+        if (aiTimer) clearTimeout(aiTimer);
+        aiTimer = setTimeout(function () {
+          aiTimer = null;
+          doCoachAiMove();
+        }, 500);
+      }
+      setAnalysisBusy(false);
+    }
+
+    // ---- 选子回调 ----
+    function onCoachPieceSelect(evt) {
+      if (!gameStarted || thinking || analysisBusy) return;
+      if (game.turn() !== playerColor) return;
+      if (trainingMode === 'FREE') return; // 自由模式不分析
+      if (CoachCore.ANALYZABLE_STATES.indexOf(coachState.uiState) < 0) return;
+
+      var square = evt.square;
+      var piece = evt.piece;
+      if (!piece || piece.color !== playerColor) return;
+      var analysisFen = game.fen();
+      var request = newRequest('piece', analysisFen, { square: square });
+      setAnalysisBusy(true);
+
+      coachState.selectedSquare = square;
+      coachState.legalMoves = evt.legalTargets || [];
+      coachState.uiState = CoachCore.CoachUiState.ANALYZING_PIECE;
+      coachState.pieceAnalysis = null;
+      coachState.candidateAnalysis = null;
+      coachState.lectureText = '';
+      updateCoachSidePanel();
+
+      // 调用引擎分析
+      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+        CoachAnalysis.analyzePieceMoves(stockfishEngine, analysisFen, square, {
+          depth: 14,
+          moveTimeMs: 2000
+        }, function (pieceAnalysis) {
+          if (!isCurrentRequest(request)) return;
+          pendingRequest = null;
+          setAnalysisBusy(false);
+          if (!pieceAnalysis) {
+            coachState.uiState = CoachCore.CoachUiState.ERROR;
+            coachState.error = '棋子分析没有返回结果';
+            updateCoachSidePanel();
+            return;
+          }
+          coachState.pieceAnalysis = pieceAnalysis;
+          coachState.uiState = CoachCore.CoachUiState.PIECE_SELECTED;
+          // 重置 MultiPV 为 1，不影响后续 findBestMove
+          if (stockfishEngine && stockfishEngine.resetMultiPv) stockfishEngine.resetMultiPv();
+          updateCoachSidePanel();
+          updateCoachStatus();
+
+          // AI 讲解
+          if (coachState.pieceAnalysis && coachState.pieceAnalysis.bestMove) {
+            triggerCoachLecture('piece');
+          }
+        });
+      } else {
+        // 无引擎：简单显示合法走法
+        var fallbackLegal = CoachAnalysis.getLegalMoves(analysisFen, square, piece.color);
+        var lm = fallbackLegal.map(function (legalMove) {
+          return CoachCore.createPieceMoveScore(legalMove.uci, legalMove.to, legalMove.san, 0, null, 0,
+            CoachCore.MoveQuality.GOOD, !!legalMove.captured, false, []);
+        });
+        if (!isCurrentRequest(request)) return;
+        pendingRequest = null;
+        setAnalysisBusy(false);
+        coachState.pieceAnalysis = CoachCore.createPieceAnalysis('', analysisFen, square,
+          CoachCore.pieceChineseName(piece), playerColor, lm[0], lm, [], 0, '引擎未就绪，仅显示合法走法。');
+        coachState.uiState = CoachCore.CoachUiState.PIECE_SELECTED;
+        updateCoachSidePanel();
+      }
+    }
+
+    // ---- 走法回调 ----
+    function onCoachMove(evt) {
+      if (!gameStarted) return;
+      if (trainingMode === 'FREE') {
+        var freeRecord = recordMove(evt.fenBefore, evt.move, evt.fenAfter);
+        if (freeRecord) coachState.moveHistory.push(freeRecord);
+        if (game.game_over()) {
+          endCoachGame();
+          return;
+        }
+        coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+        updateCoachStatus();
+        updateCoachSidePanel();
+        return;
+      }
+      if (evt.move && evt.move.color === playerColor) {
+        var freeMoveRecord = recordMove(evt.fenBefore, evt.move, evt.fenAfter);
+        if (freeMoveRecord) coachState.moveHistory.push(freeMoveRecord);
+      }
+      updateCoachStatus();
+      updateCoachSidePanel();
+
+      if (game.game_over()) {
+        endCoachGame();
+        return;
+      }
+
+      // 如果是用户走法，记录历史
+      if (game.turn() !== playerColor) {
+        coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
+        updateCoachSidePanel();
+        if (aiTimer) clearTimeout(aiTimer);
+        aiTimer = setTimeout(function () {
+          aiTimer = null;
+          doCoachAiMove();
+        }, 300);
+      } else {
+        coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+        coachState.selectedSquare = null;
+        coachState.pieceAnalysis = null;
+        coachState.candidateAnalysis = null;
+        updateCoachSidePanel();
+      }
+    }
+
+    // ---- AI 走子 ----
+    function doCoachAiMove() {
+      if (!gameStarted || game.game_over() || game.turn() === playerColor || thinking || analysisBusy) return;
+      var aiFen = game.fen();
+      var aiRequest = newRequest('ai', aiFen);
+      thinking = true;
+      setAnalysisBusy(false);
+      coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
+      updateCoachStatus();
+      updateCoachSidePanel();
+
+      function executeAiMove(moveUci) {
+        if (!isCurrentRequest(aiRequest)) return;
+        pendingRequest = null;
+        thinking = false;
+        setAnalysisBusy(false);
+        if (moveUci) {
+          var from = moveUci.substring(0, 2);
+          var to = moveUci.substring(2, 4);
+          var promo = moveUci.length > 4 ? moveUci.substring(4, 5) : undefined;
+          var fenBefore = game.fen();
+          var m = game.move({ from: from, to: to, promotion: promo });
+          if (m) {
+            coachState.moveHistory.push(recordMove(fenBefore, m, game.fen()));
+            boardApi.externalMove(m.from, m.to);
+            updateCoachStatus();
+            updateCoachSidePanel();
+            if (game.game_over()) { endCoachGame(); return; }
+            coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+            coachState.selectedSquare = null;
+            coachState.pieceAnalysis = null;
+            coachState.candidateAnalysis = null;
+            setAnalysisBusy(false);
+            updateCoachSidePanel();
+            return;
+          }
+        }
+        // 降级
+        fallbackCoachMinimax(aiRequest);
+      }
+
+      if (useEngine === 'stockfish' && sfReady && stockfishEngine && stockfishEngine.isReady()) {
+        stockfishEngine.setLevel(sfLevel);
+        stockfishEngine.findBestMove(aiFen, executeAiMove);
+      } else {
+        fallbackCoachMinimax(aiRequest);
+      }
+    }
+
+    function fallbackCoachMinimax(aiRequest) {
+      if (aiTimer) clearTimeout(aiTimer);
+      aiTimer = setTimeout(function () {
+        aiTimer = null;
+        if (!isCurrentRequest(aiRequest) || !gameStarted || game.fen() !== aiRequest.fen) return;
+        var mv = ChessAI.getMove(game, mmDifficulty);
+        pendingRequest = null;
+        thinking = false;
+        setAnalysisBusy(false);
+        if (mv) {
+          var fenBefore = game.fen();
+          var m = game.move({ from: mv.from, to: mv.to, promotion: mv.promotion });
+          if (m) {
+            coachState.moveHistory.push(recordMove(fenBefore, m, game.fen()));
+            boardApi.externalMove(m.from, m.to);
+            updateCoachStatus();
+            updateCoachSidePanel();
+            if (game.game_over()) { endCoachGame(); return; }
+            coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+            coachState.selectedSquare = null;
+            coachState.pieceAnalysis = null;
+            coachState.candidateAnalysis = null;
+            setAnalysisBusy(false);
+            updateCoachSidePanel();
+          }
+        }
+      }, 100);
+    }
+
+    // ---- 点击候选走法 ----
+    function onCoachCandidateClick(uci) {
+      if (!gameStarted || thinking || analysisBusy) return;
+      if (CoachCore.CANDIDATE_SELECTABLE_STATES.indexOf(coachState.uiState) < 0) return;
+
+      // 预览走法
+      var candidateFen = game.fen();
+      var result = CoachAnalysis.applyMove(candidateFen, uci);
+      if (!result) return;
+      var request = newRequest('candidate', candidateFen, { uci: uci });
+      setAnalysisBusy(true);
+
+      coachState.candidateMove = uci;
+      coachState.uiState = CoachCore.CoachUiState.ANALYZING_CANDIDATE;
+      updateCoachSidePanel();
+
+      // 分析候选着
+      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+        CoachAnalysis.analyzeCandidateMove(stockfishEngine, candidateFen, uci, {
+          depth: 14,
+          moveTimeMs: 3000
+        }, function (candidateAnalysis) {
+          if (!isCurrentRequest(request)) return;
+          pendingRequest = null;
+          setAnalysisBusy(false);
+          if (!candidateAnalysis) {
+            coachState.uiState = CoachCore.CoachUiState.ERROR;
+            coachState.error = '候选着分析没有返回结果';
+            updateCoachSidePanel();
+            return;
+          }
+          coachState.candidateAnalysis = candidateAnalysis;
+          coachState.uiState = CoachCore.CoachUiState.CANDIDATE_PREVIEW;
+          // 重置 MultiPV 为 1
+          if (stockfishEngine && stockfishEngine.resetMultiPv) stockfishEngine.resetMultiPv();
+          updateCoachSidePanel();
+          updateCoachStatus();
+
+          if (candidateAnalysis) {
+            triggerCoachLecture('candidate');
+          }
+        });
+      } else {
+        if (!isCurrentRequest(request)) return;
+        pendingRequest = null;
+        setAnalysisBusy(false);
+        coachState.candidateAnalysis = CoachCore.createCandidateAnalysis(
+          'tmp', '', candidateFen, uci, uci, result.fen,
+          0, 0, 0, CoachCore.MoveQuality.GOOD,
+          CoachCore.createCandidateSummary('引擎未就绪，无法分析', []), []);
+        coachState.uiState = CoachCore.CoachUiState.CANDIDATE_PREVIEW;
+        updateCoachSidePanel();
+      }
+    }
+
+    // ---- 确认走法 ----
+    function onCoachConfirm() {
+      if (!gameStarted || thinking || analysisBusy) return;
+      if (CoachCore.CONFIRMABLE_STATES.indexOf(coachState.uiState) < 0) return;
+
+      var uci = coachState.candidateMove;
+      if (!uci) return;
+
+      invalidatePendingRequests(true);
+      thinking = true;
+      setAnalysisBusy(false);
+      coachState.uiState = CoachCore.CoachUiState.COMMITTING_USER_MOVE;
+      updateCoachSidePanel();
+
+      var from = uci.substring(0, 2);
+      var to = uci.substring(2, 4);
+      var promo = uci.length > 4 ? uci.substring(4, 5) : undefined;
+      var fenBefore = game.fen();
+      var m = game.move({ from: from, to: to, promotion: promo });
+      if (m) {
+        coachState.moveHistory.push(recordMove(fenBefore, m, game.fen()));
+        boardApi.externalMove(m.from, m.to);
+        updateCoachStatus();
+        updateCoachSidePanel();
+
+        if (game.game_over()) { endCoachGame(); return; }
+
+        coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
+        coachState.selectedSquare = null;
+        coachState.pieceAnalysis = null;
+        coachState.candidateAnalysis = null;
+        coachState.candidateMove = null;
+        thinking = false;
+        setAnalysisBusy(false);
+        if (aiTimer) clearTimeout(aiTimer);
+        aiTimer = setTimeout(function () {
+          aiTimer = null;
+          doCoachAiMove();
+        }, 300);
+      } else {
+        thinking = false;
+        setAnalysisBusy(false);
+        coachState.uiState = CoachCore.CoachUiState.ERROR;
+        coachState.error = '走法无效';
+        updateCoachSidePanel();
+      }
+    }
+
+    // ---- 触发 AI 讲解 ----
+    function triggerCoachLecture(source) {
+      if (typeof CoachLLM === 'undefined') return;
+      var cfg = CoachLLM.getConfig();
+      if (!cfg || !cfg.enabled || !cfg.apiKey) return;
+
+      var lectureToken = { session: sessionSerial, serial: requestSerial };
+      function lectureIsCurrent() {
+        return sessionAlive && lectureToken.session === sessionSerial && lectureToken.serial === requestSerial;
+      }
+
+      if (lectureTimeout) clearTimeout(lectureTimeout);
+      lectureTimeout = setTimeout(function () {
+        lectureTimeout = null;
+        if (!lectureIsCurrent()) return;
+        coachState.lectureStreaming = true;
+        coachState.lectureSource = source;
+        coachState.lectureText = '';
+        updateCoachSidePanel();
+
+        if (source === 'piece' && coachState.pieceAnalysis) {
+          var pa = coachState.pieceAnalysis;
+          var blunders = [];
+          if (pa.moves) {
+            for (var i = 0; i < pa.moves.length; i++) {
+              if (pa.moves[i].moveQuality === CoachCore.MoveQuality.BLUNDER || pa.moves[i].moveQuality === CoachCore.MoveQuality.MISTAKE) {
+                blunders.push(pa.moves[i].notation);
+              }
+            }
+          }
+          CoachLLM.explainMove(
+            pa.pieceName,
+            pa.bestMove ? pa.bestMove.notation : '',
+            pa.bestMove ? pa.bestMove.moveQuality : CoachCore.MoveQuality.GOOD,
+            pa.fen,
+            blunders.slice(0, 2),
+            function (text) {
+              if (!lectureIsCurrent()) return;
+              coachState.lectureText = text;
+              updateCoachLecture();
+            }
+          ).then(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            updateCoachLecture();
+          });
+        } else if (source === 'candidate' && coachState.candidateAnalysis) {
+          var ca = coachState.candidateAnalysis;
+          CoachLLM.explainCandidate(
+            ca.candidateNotation,
+            ca.moveQuality,
+            ca.scoreLoss,
+            ca.candidateFen,
+            ca.variations || [],
+            function (text) {
+              if (!lectureIsCurrent()) return;
+              coachState.lectureText = text;
+              updateCoachLecture();
+            }
+          ).then(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            updateCoachLecture();
+          });
+        }
+      }, 500);
+    }
+
+    // ---- 更新 UI ----
+    function updateCoachStatus() {
+      var s = document.getElementById('coachStatus');
+      if (!s) return;
+
+      if (game.in_checkmate()) {
+        var winner = game.turn() === playerColor ? (lang === 'zh' ? 'AI' : 'AI') : (lang === 'zh' ? '你' : 'You');
+        s.innerHTML = (lang === 'zh' ? '将杀！' + winner + '获胜' : 'Checkmate! ' + winner + ' wins');
+      } else if (game.in_stalemate()) s.textContent = lang === 'zh' ? '逼和' : 'Stalemate';
+      else if (game.in_draw()) s.textContent = lang === 'zh' ? '和棋' : 'Draw';
+      else if (game.in_check()) s.innerHTML = '<span class="turn-dot ' + (game.turn()==='w'?'white':'black') + '"></span>' + (lang === 'zh' ? '将军！' : 'Check!');
+      else {
+        var turn = game.turn() === 'w' ? 'white' : 'black';
+        var dot = '<span class="turn-dot ' + turn + '"></span>';
+        if (trainingMode === 'FREE') {
+          s.innerHTML = dot + (lang === 'zh' ? '自由走子' : 'Free play');
+          return;
+        }
+        var isPlayer = game.turn() === playerColor;
+        s.innerHTML = dot + (isPlayer ? (lang === 'zh' ? '轮到你' : 'Your move') : (lang === 'zh' ? 'AI 思考中…' : 'AI thinking...'));
+      }
+    }
+
+function updateCoachSidePanel() {
+	      var panel = document.getElementById('coachSidePanel');
+	      if (!panel) return;
+	      panel.innerHTML = '';
+
+	      // 状态指示器
+	      panel.innerHTML += CoachUI.renderStateIndicator(coachState.uiState);
+
+      // 分析结果
+      if (coachState.uiState === CoachCore.CoachUiState.ANALYZING_PIECE) {
+        panel.innerHTML += CoachUI.renderLoading(lang === 'zh' ? '分析棋子中…' : 'Analyzing piece...');
+      } else if (coachState.uiState === CoachCore.CoachUiState.PIECE_SELECTED && coachState.pieceAnalysis) {
+        panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderPieceAnalysis(coachState.pieceAnalysis) + '</div>';
+        // 候选走法按钮
+        if (coachState.pieceAnalysis.moves) {
+          panel.innerHTML += '<div class="coach-section-title">' + (lang === 'zh' ? '点击选择走法' : 'Click to select a move') + '</div>';
+          panel.innerHTML += '<div class="coach-action-buttons">';
+          for (var mi = 0; mi < coachState.pieceAnalysis.moves.length; mi++) {
+            var m = coachState.pieceAnalysis.moves[mi];
+            var color = CoachUI.QUALITY_COLORS[m.moveQuality] || '#666';
+            panel.innerHTML += '<button class="coach-candidate-btn" data-uci="' + m.move + '" style="border-color:' + color + ';color:' + color + '">' + m.notation + '</button>';
+          }
+          panel.innerHTML += '</div>';
+          // 绑定点击
+          setTimeout(function () {
+            panel.querySelectorAll('.coach-candidate-btn').forEach(function (btn) {
+              btn.onclick = function () { onCoachCandidateClick(btn.dataset.uci); };
+            });
+          }, 10);
+        }
+      } else if (coachState.uiState === CoachCore.CoachUiState.ANALYZING_CANDIDATE) {
+        panel.innerHTML += CoachUI.renderLoading(lang === 'zh' ? '分析候选着法中…' : 'Analyzing candidate...');
+      } else if (coachState.uiState === CoachCore.CoachUiState.CANDIDATE_PREVIEW && coachState.candidateAnalysis) {
+        panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderCandidateAnalysis(coachState.candidateAnalysis) + '</div>';
+        panel.innerHTML += '<button class="btn btn-primary" id="coachConfirmBtn" style="width:100%;margin-top:8px">' + (lang === 'zh' ? '✅ 确认走法' : '✅ Confirm Move') + '</button>';
+        setTimeout(function () {
+          var confirmBtn = document.getElementById('coachConfirmBtn');
+          if (confirmBtn) confirmBtn.onclick = onCoachConfirm;
+        }, 10);
+      } else if (coachState.uiState === CoachCore.CoachUiState.WAITING_AI) {
+        panel.innerHTML += '<div class="coach-loading"><span class="coach-spinner"></span> ' + (lang === 'zh' ? 'AI 思考中…' : 'AI thinking...') + '</div>';
+      } else if (coachState.uiState === CoachCore.CoachUiState.REVIEWING) {
+        panel.innerHTML += CoachUI.renderLoading(lang === 'zh' ? '复盘分析中…' : 'Reviewing...');
+      } else if (coachState.uiState === CoachCore.CoachUiState.REVIEW_READY) {
+        panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderReviewMoves(coachState.reviewMoves, coachState.reviewSummary) + '</div>';
+      } else if (coachState.uiState === CoachCore.CoachUiState.GAME_OVER) {
+        // 复盘
+        if (coachState.reviewMoves.length > 0) {
+          panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderReviewMoves(coachState.reviewMoves, coachState.reviewSummary) + '</div>';
+        } else {
+          panel.innerHTML += '<div class="coach-empty">' + (lang === 'zh' ? '对局结束，点击复盘分析' : 'Game over, click review') + '</div>';
+          panel.innerHTML += '<button class="btn btn-primary" id="coachReviewBtn" style="width:100%;margin-top:8px">' + (lang === 'zh' ? '📊 复盘分析' : '📊 Review') + '</button>';
+          setTimeout(function () {
+            var reviewBtn = document.getElementById('coachReviewBtn');
+            if (reviewBtn) reviewBtn.onclick = doCoachReview;
+          }, 10);
+        }
+      } else if (coachState.uiState === CoachCore.CoachUiState.ERROR) {
+        panel.innerHTML += '<div class="coach-empty" style="color:var(--error)">⚠ ' + (coachState.error || '未知错误') + '</div>';
+      } else {
+        panel.innerHTML += CoachUI.renderEmpty(trainingMode === 'FREE'
+          ? (lang === 'zh' ? '自由模式：直接走子，系统只记录对局' : 'Free mode: move freely; the game is recorded')
+          : (lang === 'zh' ? '点击棋子开始分析' : 'Click a piece to analyze'));
+      }
+
+// 讲解文本
+	      if (coachState.lectureText) {
+	        panel.innerHTML += CoachUI.renderLecture(coachState.lectureText, coachState.lectureStreaming);
+	      }
+	    }
+
+    function updateCoachLecture() {
+      var panel = document.getElementById('coachSidePanel');
+      if (!panel) return;
+      // 移除旧的讲解区域
+      var oldLecture = panel.querySelector('.coach-lecture');
+      if (oldLecture) oldLecture.remove();
+      if (coachState.lectureText) {
+        panel.innerHTML += CoachUI.renderLecture(coachState.lectureText, coachState.lectureStreaming);
+      }
+    }
+
+    // ---- 悔棋 ----
+    function doCoachUndo() {
+      if (!gameStarted || thinking || analysisBusy) return;
+      if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+
+      // Restore the exact position before the last user move. This is safe
+      // for both colours and does not rely on a guessed number of plies.
+      var lastUserIndex = -1;
+      for (var i = coachState.moveHistory.length - 1; i >= 0; i--) {
+        if (trainingMode === 'FREE' || coachState.moveHistory[i].color === playerColor) {
+          lastUserIndex = i;
+          break;
+        }
+      }
+      if (lastUserIndex < 0) return;
+
+      var restoreFen = coachState.moveHistory[lastUserIndex].fenBefore;
+      invalidatePendingRequests(true);
+      if (!restoreFen || !game.load(restoreFen)) {
+        coachState.uiState = CoachCore.CoachUiState.ERROR;
+        coachState.error = '无法恢复悔棋前的局面';
+        updateCoachSidePanel();
+        return;
+      }
+      coachState.moveHistory = coachState.moveHistory.slice(0, lastUserIndex);
+      boardApi.setGame(game);
+      coachState.uiState = game.turn() === playerColor
+        ? CoachCore.CoachUiState.USER_TURN_IDLE
+        : CoachCore.CoachUiState.WAITING_AI;
+      coachState.selectedSquare = null;
+      coachState.pieceAnalysis = null;
+      coachState.candidateAnalysis = null;
+      coachState.candidateMove = null;
+      thinking = false;
+      setAnalysisBusy(false);
+      updateCoachStatus();
+      updateCoachSidePanel();
+      if (game.turn() !== playerColor) {
+        aiTimer = setTimeout(function () {
+          aiTimer = null;
+          doCoachAiMove();
+        }, 300);
+      }
+    }
+
+    // ---- 认输 ----
+    function doCoachResign() {
+      if (!gameStarted || !confirm(lang === 'zh' ? '确定认输？' : 'Resign?')) return;
+      endCoachGame('resign');
+    }
+
+    // ---- 结束游戏 ----
+    function endCoachGame(reason) {
+      if (timerInt) { clearInterval(timerInt); timerInt = null; }
+      if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+      invalidatePendingRequests(true);
+      gameStarted = false;
+      thinking = false;
+      setAnalysisBusy(false);
+      coachState.uiState = CoachCore.CoachUiState.GAME_OVER;
+
+      var result;
+      if (reason === 'resign') result = 'lose';
+      else if (game.in_checkmate()) result = game.turn() === playerColor ? 'lose' : 'win';
+      else result = 'draw';
+
+      var detail = useEngine === 'stockfish'
+        ? 'Stockfish L' + sfLevel + ' (~' + (LEVEL_DESC[sfLevel]||LEVEL_DESC[4]).elo + ')'
+        : 'Minimax ' + mmDifficulty;
+      Storage.recordGame(result, game.history().length, detail);
+
+      updateCoachStatus();
+      updateCoachSidePanel();
+
+      App.toast((lang === 'zh' ? '对局结束：' : 'Game over: ') + (result==='win'?(lang==='zh'?'你赢了':'You win'):(result==='lose'?(lang==='zh'?'AI 获胜':'AI wins'):(lang==='zh'?'和棋':'Draw'))), result==='win'?'success':'error');
+    }
+
+    // ---- 复盘 ----
+    function doCoachReview() {
+      if (coachState.moveHistory.length === 0) {
+        App.toast(lang === 'zh' ? '没有走法记录' : 'No moves to review', 'error');
+        return;
+      }
+
+      if (coachState.uiState === CoachCore.CoachUiState.REVIEWING) return;
+      var reviewToken = newRequest('review', game.fen());
+      coachState.uiState = CoachCore.CoachUiState.REVIEWING;
+      coachState.reviewStreaming = true;
+      coachState.reviewMoves = [];
+      coachState.reviewSummary = '';
+      updateCoachSidePanel();
+
+      var reviewPanel = document.getElementById('coachSidePanel');
+      if (reviewPanel) {
+        reviewPanel.innerHTML = CoachUI.renderLoading(lang === 'zh' ? '复盘分析中…' : 'Reviewing...');
+      }
+
+      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+        CoachAnalysis.reviewGame(stockfishEngine, coachState.moveHistory, { depth: 12, playerColor: playerColor },
+          function (reviewMove, index, total) {
+            if (!isCurrentRequest(reviewToken)) return;
+            coachState.reviewMoves.push(reviewMove);
+            var pct = Math.round((index + 1) / total * 100);
+            var reviewPanel2 = document.getElementById('coachSidePanel');
+            if (reviewPanel2) {
+              reviewPanel2.innerHTML = CoachUI.renderLoading(
+                (lang === 'zh' ? '复盘分析中 ' + (index + 1) + '/' + total + ' (' + pct + '%)' : 'Reviewing ' + (index + 1) + '/' + total + ' (' + pct + '%)')
+              );
+            }
+          },
+          function (reviewMoves, summary) {
+            if (!isCurrentRequest(reviewToken)) return;
+            pendingRequest = null;
+            coachState.reviewMoves = reviewMoves;
+            coachState.reviewSummary = summary;
+            coachState.reviewStreaming = false;
+            coachState.uiState = CoachCore.CoachUiState.REVIEW_READY;
+            if (stockfishEngine && stockfishEngine.resetMultiPv) stockfishEngine.resetMultiPv();
+            updateCoachSidePanel();
+            App.toast(lang === 'zh' ? '复盘完成' : 'Review complete', 'success');
+          }
+        );
+      } else {
+        // 无引擎时简单统计
+        var summary = '共 ' + coachState.moveHistory.length + ' 手。引擎未就绪，仅显示走法记录。';
+        for (var i = 0; i < coachState.moveHistory.length; i++) {
+          var m = coachState.moveHistory[i];
+          coachState.reviewMoves.push(CoachCore.createReviewMoveScore(
+            i + 1, m.color, m.from + m.to, m.san, m.fenBefore, m.fenAfter, 0, 0, 0, CoachCore.MoveQuality.GOOD, null
+          ));
+        }
+        if (!isCurrentRequest(reviewToken)) return;
+        pendingRequest = null;
+        coachState.reviewSummary = summary;
+        coachState.reviewStreaming = false;
+        coachState.uiState = CoachCore.CoachUiState.REVIEW_READY;
+        updateCoachSidePanel();
+      }
+    }
   }
 
   function mkBtn(text, onClick) {

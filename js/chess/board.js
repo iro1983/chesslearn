@@ -177,6 +177,21 @@ var ChessBoard = (function () {
 
       // 已选中子，尝试走到 square
       if (state.selectedSquare) {
+        // 如果 onSelect 已定义（思考教练模式），不自动走子，由外部接管
+        if (options.onSelect) {
+          // 点了同色另一子 → 改选
+          if (piece && piece.color === game.turn()) {
+            selectSquare(square);
+            return;
+          }
+          // 点了合法目标 → 保持选中（不执行走子，由外部UI处理）
+          if (state.legalTargets.indexOf(square) !== -1) {
+            return;
+          }
+          // 否则取消选中
+          clearSelection();
+          return;
+        }
         if (state.legalTargets.indexOf(square) !== -1) {
           tryMove(state.selectedSquare, square);
           return;
@@ -230,9 +245,11 @@ var ChessBoard = (function () {
     }
 
     function doMove(from, to, promotion) {
+      var fenBefore = game.fen();
       var moveObj = { from: from, to: to, promotion: promotion };
       var move = game.move(moveObj);
       if (move) {
+        var fenAfter = game.fen();
         state.lastMove = { from: from, to: to };
         clearSelection();
         rerender();
@@ -244,7 +261,7 @@ var ChessBoard = (function () {
           else Sound.play('move');
         }
         if (options.onChange) {
-          options.onChange({ game: game, from: from, to: to, move: move });
+          options.onChange({ game: game, from: from, to: to, move: move, fenBefore: fenBefore, fenAfter: fenAfter });
         }
       }
       return move;

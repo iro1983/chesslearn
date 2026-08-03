@@ -529,3 +529,164 @@ html, body {
   .coord-stat-box { flex: 1; min-width: 100px; }
   .coord-config-group { flex: 1; min-width: 140px; }
 }
+
+/* ============================================================
+   思考教练 · UI 组件
+   ============================================================ */
+
+/* 质量徽章 */
+.coach-badge {
+  display: inline-block; padding: 1px 6px; border-radius: 4px;
+  font-size: 11px; font-weight: 700; line-height: 1.5;
+  vertical-align: middle; white-space: nowrap;
+}
+
+/* 战术标签 */
+.coach-tag {
+  display: inline-block; padding: 0 4px; border-radius: 3px;
+  font-size: 10px; font-weight: 600; line-height: 1.5;
+  background: transparent; vertical-align: middle;
+  white-space: nowrap; margin: 0 1px;
+}
+
+/* 面板区域 */
+.coach-panel-section { margin-bottom: 8px; }
+.coach-section-title {
+  font-size: 12px; font-weight: 800; color: var(--text-secondary);
+  margin: 10px 0 6px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+
+/* 推理文本 */
+.coach-reason {
+  font-size: 13px; line-height: 1.6; color: var(--text);
+  padding: 8px 10px; background: var(--bg-alt); border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+}
+
+/* 最佳走法 */
+.coach-best-move {
+  padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0;
+  border-radius: var(--radius-sm); margin-bottom: 4px;
+}
+.coach-best-move .coach-move-notation { font-size: 15px; font-weight: 800; }
+
+/* 走法列表 */
+.coach-move-list { display: flex; flex-direction: column; gap: 3px; }
+.coach-move-item {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 13px;
+  transition: background 0.15s;
+}
+.coach-move-item:hover { background: var(--bg-alt); }
+.coach-move-item.coach-best { background: #f0fdf4; }
+.coach-move-notation { font-weight: 700; font-family: var(--font-mono); font-size: 13px; }
+.coach-score { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.coach-score-val { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+.coach-loss-val { font-size: 11px; color: var(--text-muted); }
+
+/* 全局最佳 */
+.coach-global-best { display: flex; flex-direction: column; gap: 2px; }
+.coach-global-item {
+  font-size: 12px; color: var(--text-secondary); padding: 3px 8px;
+  background: var(--bg-alt); border-radius: 3px;
+}
+
+/* 候选分析摘要 */
+.coach-summary-title {
+  font-size: 14px; font-weight: 800; color: var(--text);
+  padding: 8px 10px; background: #f5f3ff; border: 1px solid #ddd6fe;
+  border-radius: var(--radius-sm); margin-bottom: 6px;
+}
+.coach-risk-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+.coach-candidate-info {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 8px 10px; background: var(--bg-alt); border-radius: var(--radius-sm);
+  margin-bottom: 8px; font-size: 13px;
+}
+
+/* 变化分支 */
+.coach-variations { display: flex; flex-direction: column; gap: 4px; }
+.coach-variation {
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  cursor: pointer; transition: background 0.15s;
+}
+.coach-variation:hover { background: var(--bg-alt); }
+.coach-var-header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.coach-var-label { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.coach-var-score { font-size: 12px; color: var(--text-muted); }
+.coach-var-moves { font-size: 12px; line-height: 1.6; }
+.coach-var-move { font-family: var(--font-mono); font-weight: 600; }
+
+/* 复盘 */
+.coach-review-summary {
+  font-size: 13px; line-height: 1.6; color: var(--text);
+  padding: 8px 10px; background: #f0f9ff; border: 1px solid #bae6fd;
+  border-radius: var(--radius-sm); margin-bottom: 8px;
+}
+.coach-review-list { display: flex; flex-direction: column; gap: 3px; }
+.coach-review-item {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; border-radius: 4px; font-size: 12px; cursor: pointer;
+}
+.coach-review-item:hover { opacity: 0.8; }
+.coach-review-ply { font-weight: 700; color: var(--text-muted); min-width: 24px; }
+.coach-review-notation { font-weight: 700; font-family: var(--font-mono); }
+.coach-review-score { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+.coach-review-loss { font-size: 11px; color: var(--text-muted); }
+.coach-review-best { font-size: 11px; color: var(--success); margin-left: 4px; }
+
+/* 状态指示器 */
+.coach-state-indicator {
+  font-size: 13px; font-weight: 700; padding: 6px 10px;
+  background: var(--green-lighter); border-radius: var(--radius-sm);
+  margin-bottom: 8px; text-align: center;
+}
+
+/* AI 讲解 */
+.coach-lecture {
+  margin-top: 8px; padding: 10px; background: #fefce8;
+  border: 1px solid #fde68a; border-radius: var(--radius-sm);
+}
+.coach-lecture-title {
+  font-size: 12px; font-weight: 800; color: #92400e; margin-bottom: 6px;
+}
+.coach-lecture-text {
+  font-size: 13px; line-height: 1.7; color: var(--text);
+  white-space: pre-wrap;
+}
+
+/* 空状态 / 加载 */
+.coach-empty {
+  font-size: 13px; color: var(--text-muted); text-align: center;
+  padding: 20px 10px;
+}
+.coach-loading {
+  font-size: 13px; color: var(--text-secondary); text-align: center;
+  padding: 20px 10px; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.coach-spinner {
+  display: inline-block; width: 16px; height: 16px;
+  border: 2px solid var(--border); border-top-color: var(--green);
+  border-radius: 50%; animation: coach-spin 0.8s linear infinite;
+}
+@keyframes coach-spin { to { transform: rotate(360deg); } }
+
+/* 候选走法按钮 */
+.coach-action-buttons {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;
+}
+.coach-candidate-btn {
+  padding: 5px 10px; border: 2px solid var(--border); border-radius: 6px;
+  background: var(--card); font-size: 13px; font-weight: 700; cursor: pointer;
+  font-family: var(--font-mono); transition: all 0.15s;
+}
+.coach-candidate-btn:hover {
+  transform: scale(1.05); box-shadow: var(--shadow-sm);
+}
+
+/* 教练模式移动端适配 */
+@media (max-width: 720px) {
+  .coach-candidate-btn { font-size: 12px; padding: 4px 8px; }
+  .coach-variation { font-size: 12px; }
+  .coach-review-item { font-size: 11px; }
+}
