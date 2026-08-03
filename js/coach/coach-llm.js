@@ -200,6 +200,24 @@ window.CoachLLM = (function () {
     return Promise.resolve(text);
   }
 
+  // LLM 只负责讲解，永远不能让网络请求把棋局状态卡住。
+  var LLM_TIMEOUT_MS = 12000;
+  function withTimeout(task, label) {
+    var timer = null;
+    return new Promise(function (resolve, reject) {
+      timer = setTimeout(function () {
+        reject(new Error((label || 'LLM') + ' timeout'));
+      }, LLM_TIMEOUT_MS);
+      Promise.resolve().then(task).then(resolve, reject);
+    }).then(function (value) {
+      if (timer) clearTimeout(timer);
+      return value;
+    }, function (error) {
+      if (timer) clearTimeout(timer);
+      throw error;
+    });
+  }
+
   // ======== LLM API 调用 ========
   function callLLM(userMsg, onDelta) {
     var provider = PROVIDERS[config.provider] || PROVIDERS.deepseek;
@@ -222,7 +240,7 @@ window.CoachLLM = (function () {
   function callOpenAI(url, model, apiKey, userMsg, onDelta) {
     var fullUrl = url || 'https://api.deepseek.com/v1/chat/completions';
 
-    return fetch(fullUrl, {
+    return withTimeout(function () { return fetch(fullUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -237,7 +255,7 @@ window.CoachLLM = (function () {
         stream: true,
         max_tokens: 500
       })
-    }).then(function (response) {
+    }); }, 'OpenAI').then(function (response) {
       if (!response.ok) {
         throw new Error('API 请求失败: ' + response.status);
       }
@@ -247,7 +265,7 @@ window.CoachLLM = (function () {
       var buffer = '';
 
       function readChunk() {
-        return reader.read().then(function (result) {
+        return withTimeout(function () { return reader.read(); }, 'OpenAI stream').then(function (result) {
           if (result.done) return fullText;
 
           var text = decoder.decode(result.value, { stream: true });
@@ -287,7 +305,7 @@ window.CoachLLM = (function () {
     var endpoint = url || 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse';
     var fullUrl = endpoint + (endpoint.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(apiKey);
 
-    return fetch(fullUrl, {
+    return withTimeout(function () { return fetch(fullUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -296,7 +314,7 @@ window.CoachLLM = (function () {
         }],
         generationConfig: { maxOutputTokens: 500 }
       })
-    }).then(function (response) {
+    }); }, 'Gemini').then(function (response) {
       if (!response.ok) {
         throw new Error('Gemini API 请求失败: ' + response.status);
       }
@@ -319,7 +337,7 @@ window.CoachLLM = (function () {
       var buffer = '';
 
       function readChunk() {
-        return reader.read().then(function (result) {
+        return withTimeout(function () { return reader.read(); }, 'Gemini stream').then(function (result) {
           if (result.done) return fullText;
 
           var text = decoder.decode(result.value, { stream: true });
@@ -363,7 +381,7 @@ window.CoachLLM = (function () {
   function callAnthropic(url, model, apiKey, userMsg, onDelta) {
     var fullUrl = url || 'https://api.anthropic.com/v1/messages';
 
-    return fetch(fullUrl, {
+    return withTimeout(function () { return fetch(fullUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -377,7 +395,7 @@ window.CoachLLM = (function () {
         max_tokens: 500,
         stream: true
       })
-    }).then(function (response) {
+    }); }, 'Anthropic').then(function (response) {
       if (!response.ok) {
         throw new Error('Anthropic API 请求失败: ' + response.status);
       }
@@ -387,7 +405,7 @@ window.CoachLLM = (function () {
       var buffer = '';
 
       function readChunk() {
-        return reader.read().then(function (result) {
+        return withTimeout(function () { return reader.read(); }, 'Anthropic stream').then(function (result) {
           if (result.done) return fullText;
 
           var text = decoder.decode(result.value, { stream: true });

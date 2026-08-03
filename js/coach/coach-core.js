@@ -176,17 +176,26 @@ window.CoachCore = (function () {
   /** 可分析的状态（点击棋子/选候选着） */
   var ANALYZABLE_STATES = [
     CoachUiState.USER_TURN_IDLE,
-    CoachUiState.PIECE_SELECTED
+    CoachUiState.PIECE_SELECTED,
+    CoachUiState.ANALYZING_CANDIDATE,
+    CoachUiState.CANDIDATE_PREVIEW,
+    CoachUiState.BROWSING_VARIATION
   ];
 
   /** 可选择候选着的状态 */
   var CANDIDATE_SELECTABLE_STATES = [
-    CoachUiState.PIECE_SELECTED
+    CoachUiState.PIECE_SELECTED,
+    CoachUiState.ANALYZING_PIECE,
+    CoachUiState.ANALYZING_CANDIDATE,
+    CoachUiState.CANDIDATE_PREVIEW,
+    CoachUiState.BROWSING_VARIATION
   ];
 
   /** 可确认走法的状态 */
   var CONFIRMABLE_STATES = [
-    CoachUiState.CANDIDATE_PREVIEW
+    CoachUiState.CANDIDATE_PREVIEW,
+    CoachUiState.ANALYZING_CANDIDATE,
+    CoachUiState.BROWSING_VARIATION
   ];
 
   // ======== 数据工厂函数 ========

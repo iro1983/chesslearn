@@ -5,7 +5,8 @@
  * 提供全局 ChessBoard 对象：
  *   ChessBoard.mount(container, options)  —— 在容器内渲染棋盘
  *   options.onChange(fn)   —— 棋局变化回调，传入 {game, from, to, move}
- *   options.onSelect(fn)   —— 选子/落子回调，传入 {square, piece, legalTargets}
+ *   options.onSelect(fn)   —— 选子回调，传入 {square, piece, legalTargets}
+ *   options.onTarget(fn)   —— 点击合法目标格，传入 {from, to, piece, targetPiece, legalTargets}
  *   options.readonly       —— 只读模式（演示/复盘用，禁止点击）
  *   options.orientation    —— 'white' | 'black'，棋盘朝向
  *   options.game           —— 外部传入的 chess.js 实例（不传则自建）
@@ -178,7 +179,7 @@ var ChessBoard = (function () {
       // 已选中子，尝试走到 square
       if (state.selectedSquare) {
         // 如果 onSelect 已定义（思考教练模式），不自动走子，由外部接管
-        if (options.onSelect) {
+        if (options.onSelect && !options.onTarget) {
           // 点了同色另一子 → 改选
           if (piece && piece.color === game.turn()) {
             selectSquare(square);
@@ -193,6 +194,16 @@ var ChessBoard = (function () {
           return;
         }
         if (state.legalTargets.indexOf(square) !== -1) {
+          if (options.onTarget) {
+            options.onTarget({
+              from: state.selectedSquare,
+              to: square,
+              piece: game.get(state.selectedSquare),
+              targetPiece: piece,
+              legalTargets: state.legalTargets.slice()
+            });
+            return;
+          }
           tryMove(state.selectedSquare, square);
           return;
         }
@@ -301,7 +312,11 @@ var ChessBoard = (function () {
       setGame: function (g) { game = g; state.lastMove = null; clearSelection(); rerender(); },
       setOrientation: function (o) { orientation = o; rerender(); },
       getOrientation: function () { return orientation; },
-      setReadonly: function (r) { readonly = r; clearSelection(); },
+      setReadonly: function (r) {
+        readonly = !!r;
+        if (readonly) clearSelection();
+        else drawHighlights();
+      },
       // 外部强制走子（如 AI、演示回放）。
       // 注意：调用方需自行先 game.move()，本方法只同步棋盘视觉（不重复 move）。
       externalMove: function (from, to, promotion) {

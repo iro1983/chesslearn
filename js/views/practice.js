@@ -498,6 +498,11 @@ var PracticeView = (function () {
         clearTimeout(lectureTimeout);
         lectureTimeout = null;
       }
+      if (coachState) {
+        coachState.lectureStreaming = false;
+        coachState.lectureSource = '';
+        coachState.lectureText = '';
+      }
     }
 
     function newRequest(kind, fen, extra) {
@@ -526,7 +531,8 @@ var PracticeView = (function () {
       if (undoBtn) undoBtn.disabled = analysisBusy || thinking || !gameStarted;
       if (resignBtn) resignBtn.disabled = !gameStarted;
       if (boardApi && boardApi.setReadonly) {
-        boardApi.setReadonly(analysisBusy || thinking || !gameStarted ||
+        // 引擎分析和 LLM 讲解是旁路任务，不能锁住棋盘；只有 AI 回合/未开始时禁用。
+        boardApi.setReadonly(thinking || !gameStarted ||
           (trainingMode === 'GUIDED' && game.turn() !== playerColor));
       }
     }
@@ -790,6 +796,7 @@ var PracticeView = (function () {
         game: game,
         orientation: playerColor === 'w' ? 'white' : 'black',
         onSelect: trainingMode === 'GUIDED' ? onCoachPieceSelect : null,
+        onTarget: trainingMode === 'GUIDED' ? onCoachTargetClick : null,
         onChange: onCoachMove
       });
 
@@ -816,11 +823,38 @@ var PracticeView = (function () {
     }
 
     // ---- 选子回调 ----
+    // APK 的棋盘交互：选中棋子后点击合法目标格，直接进入候选着分析。
+    // 不在这里落子，落子仍由“确认走法”完成，避免分析与局面状态脱节。
+    function onCoachTargetClick(evt) {
+      if (!gameStarted || thinking || game.turn() !== playerColor || !evt) return;
+      var from = evt.from;
+      var to = evt.to;
+      if (!from || !to) return;
+
+      var legalMoves = game.moves({ square: from, verbose: true }).filter(function (m) {
+        return m.to === to;
+      });
+      if (!legalMoves.length) return;
+
+      // 升变目标对应多个 UCI 时默认后；之后仍可通过按钮重选其它候选着。
+      var move = legalMoves[0];
+      for (var i = 0; i < legalMoves.length; i++) {
+        if (legalMoves[i].promotion === 'q') { move = legalMoves[i]; break; }
+      }
+      var uci = move.from + move.to + (move.promotion || '');
+      onCoachCandidateClick(uci, true);
+    }
+
     function onCoachPieceSelect(evt) {
-      if (!gameStarted || thinking || analysisBusy) return;
+      if (!gameStarted || thinking) return;
       if (game.turn() !== playerColor) return;
       if (trainingMode === 'FREE') return; // 自由模式不分析
-      if (CoachCore.ANALYZABLE_STATES.indexOf(coachState.uiState) < 0) return;
+      var canSelect = CoachCore.ANALYZABLE_STATES.indexOf(coachState.uiState) >= 0 ||
+        (analysisBusy && coachState.uiState === CoachCore.CoachUiState.ANALYZING_PIECE);
+      if (!canSelect) return;
+
+      // 重新选子时取消旧的引擎/讲解请求，保证回调不会覆盖新局面。
+      if (analysisBusy) invalidatePendingRequests(true);
 
       var square = evt.square;
       var piece = evt.piece;
@@ -838,7 +872,7 @@ var PracticeView = (function () {
       updateCoachSidePanel();
 
       // 调用引擎分析
-      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+      if (useEngine === 'stockfish' && sfReady && stockfishEngine && stockfishEngine.isReady()) {
         CoachAnalysis.analyzePieceMoves(stockfishEngine, analysisFen, square, {
           depth: 14,
           moveTimeMs: 2000
@@ -859,10 +893,6 @@ var PracticeView = (function () {
           updateCoachSidePanel();
           updateCoachStatus();
 
-          // AI 讲解
-          if (coachState.pieceAnalysis && coachState.pieceAnalysis.bestMove) {
-            triggerCoachLecture('piece');
-          }
         });
       } else {
         // 无引擎：简单显示合法走法
@@ -1005,8 +1035,13 @@ var PracticeView = (function () {
     }
 
     // ---- 点击候选走法 ----
-    function onCoachCandidateClick(uci) {
-      if (!gameStarted || thinking || analysisBusy) return;
+    function onCoachCandidateClick(uci, fromBoard) {
+      if (!gameStarted || thinking) return;
+      if (analysisBusy) {
+        // 棋盘目标格可以在棋子分析完成前点击；取消旧请求后立即分析该候选着。
+        if (!fromBoard) return;
+        invalidatePendingRequests(true);
+      }
       if (CoachCore.CANDIDATE_SELECTABLE_STATES.indexOf(coachState.uiState) < 0) return;
 
       // 预览走法
@@ -1017,11 +1052,13 @@ var PracticeView = (function () {
       setAnalysisBusy(true);
 
       coachState.candidateMove = uci;
+      coachState.candidateAnalysis = null;
+      coachState.lectureText = '';
       coachState.uiState = CoachCore.CoachUiState.ANALYZING_CANDIDATE;
       updateCoachSidePanel();
 
       // 分析候选着
-      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+      if (useEngine === 'stockfish' && sfReady && stockfishEngine && stockfishEngine.isReady()) {
         CoachAnalysis.analyzeCandidateMove(stockfishEngine, candidateFen, uci, {
           depth: 14,
           moveTimeMs: 3000
@@ -1042,9 +1079,6 @@ var PracticeView = (function () {
           updateCoachSidePanel();
           updateCoachStatus();
 
-          if (candidateAnalysis) {
-            triggerCoachLecture('candidate');
-          }
         });
       } else {
         if (!isCurrentRequest(request)) return;
@@ -1110,8 +1144,6 @@ var PracticeView = (function () {
     // ---- 触发 AI 讲解 ----
     function triggerCoachLecture(source) {
       if (typeof CoachLLM === 'undefined') return;
-      var cfg = CoachLLM.getConfig();
-      if (!cfg || !cfg.enabled || !cfg.apiKey) return;
 
       var lectureToken = { session: sessionSerial, serial: requestSerial };
       function lectureIsCurrent() {
@@ -1152,6 +1184,11 @@ var PracticeView = (function () {
             if (!lectureIsCurrent()) return;
             coachState.lectureStreaming = false;
             updateCoachLecture();
+          }).catch(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            coachState.lectureText = '讲解服务暂不可用，已保留引擎分析结果。';
+            updateCoachLecture();
           });
         } else if (source === 'candidate' && coachState.candidateAnalysis) {
           var ca = coachState.candidateAnalysis;
@@ -1170,9 +1207,14 @@ var PracticeView = (function () {
             if (!lectureIsCurrent()) return;
             coachState.lectureStreaming = false;
             updateCoachLecture();
+          }).catch(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            coachState.lectureText = '讲解服务暂不可用，已保留引擎分析结果。';
+            updateCoachLecture();
           });
         }
-      }, 500);
+      }, 0);
     }
 
     // ---- 更新 UI ----
@@ -1213,7 +1255,7 @@ function updateCoachSidePanel() {
         panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderPieceAnalysis(coachState.pieceAnalysis) + '</div>';
         // 候选走法按钮
         if (coachState.pieceAnalysis.moves) {
-          panel.innerHTML += '<div class="coach-section-title">' + (lang === 'zh' ? '点击选择走法' : 'Click to select a move') + '</div>';
+          panel.innerHTML += '<div class="coach-section-title">' + (lang === 'zh' ? '点击棋盘目标格或按钮选择走法' : 'Click a board target or button to select a move') + '</div>';
           panel.innerHTML += '<div class="coach-action-buttons">';
           for (var mi = 0; mi < coachState.pieceAnalysis.moves.length; mi++) {
             var m = coachState.pieceAnalysis.moves[mi];
@@ -1226,16 +1268,22 @@ function updateCoachSidePanel() {
             panel.querySelectorAll('.coach-candidate-btn').forEach(function (btn) {
               btn.onclick = function () { onCoachCandidateClick(btn.dataset.uci); };
             });
+            var explainPieceBtn = document.getElementById('coachExplainPieceBtn');
+            if (explainPieceBtn) explainPieceBtn.onclick = function () { triggerCoachLecture('piece'); };
           }, 10);
         }
+        panel.innerHTML += '<button class="btn btn-secondary" id="coachExplainPieceBtn" style="width:100%;margin-top:8px">💬 ' + (lang === 'zh' ? 'AI 讲解这步（可选）' : 'Explain this move (optional)') + '</button>';
       } else if (coachState.uiState === CoachCore.CoachUiState.ANALYZING_CANDIDATE) {
         panel.innerHTML += CoachUI.renderLoading(lang === 'zh' ? '分析候选着法中…' : 'Analyzing candidate...');
       } else if (coachState.uiState === CoachCore.CoachUiState.CANDIDATE_PREVIEW && coachState.candidateAnalysis) {
         panel.innerHTML += '<div class="coach-panel-section">' + CoachUI.renderCandidateAnalysis(coachState.candidateAnalysis) + '</div>';
+        panel.innerHTML += '<button class="btn btn-secondary" id="coachExplainCandidateBtn" style="width:100%;margin-top:8px">💬 ' + (lang === 'zh' ? 'AI 讲解这步（可选）' : 'Explain this move (optional)') + '</button>';
         panel.innerHTML += '<button class="btn btn-primary" id="coachConfirmBtn" style="width:100%;margin-top:8px">' + (lang === 'zh' ? '✅ 确认走法' : '✅ Confirm Move') + '</button>';
         setTimeout(function () {
           var confirmBtn = document.getElementById('coachConfirmBtn');
           if (confirmBtn) confirmBtn.onclick = onCoachConfirm;
+          var explainCandidateBtn = document.getElementById('coachExplainCandidateBtn');
+          if (explainCandidateBtn) explainCandidateBtn.onclick = function () { triggerCoachLecture('candidate'); };
         }, 10);
       } else if (coachState.uiState === CoachCore.CoachUiState.WAITING_AI) {
         panel.innerHTML += '<div class="coach-loading"><span class="coach-spinner"></span> ' + (lang === 'zh' ? 'AI 思考中…' : 'AI thinking...') + '</div>';
@@ -1377,7 +1425,7 @@ function updateCoachSidePanel() {
         reviewPanel.innerHTML = CoachUI.renderLoading(lang === 'zh' ? '复盘分析中…' : 'Reviewing...');
       }
 
-      if (sfReady && stockfishEngine && stockfishEngine.isReady()) {
+      if (useEngine === 'stockfish' && sfReady && stockfishEngine && stockfishEngine.isReady()) {
         CoachAnalysis.reviewGame(stockfishEngine, coachState.moveHistory, { depth: 12, playerColor: playerColor },
           function (reviewMove, index, total) {
             if (!isCurrentRequest(reviewToken)) return;

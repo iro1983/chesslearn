@@ -1,6 +1,6 @@
 // Service Worker —— 离线缓存
 // 缓存策略:网络优先(保证拿最新代码),离线时回退缓存
-var CACHE_NAME = 'chess-tutor-v6';
+var CACHE_NAME = 'chess-tutor-v7';
 var CORE_ASSETS = [
   './',
   './index.html',
