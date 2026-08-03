@@ -2,6 +2,7 @@
  * 思考教练 · 多模型 LLM 讲解
  *
  * 支持：
+ *   - 商汤 SenseNova DeepSeek V4 Flash（固定 OpenAI 兼容端点）
  *   - DeepSeek（OpenAI 兼容格式）
  *   - Gemini（Google Generative Language API）
  *   - OpenAI 兼容模型（可配置 Base URL）
@@ -15,6 +16,14 @@ window.CoachLLM = (function () {
 
   // ======== 提供商配置 ========
   var PROVIDERS = {
+    sensenova: {
+      name: '商汤 SenseNova · DeepSeek V4 Flash',
+      chatUrl: 'https://token.sensenova.cn/v1/chat/completions',
+      model: 'deepseek-v4-flash',
+      format: 'openai',
+      requiresKey: true,
+      fixed: true
+    },
     deepseek: {
       name: 'DeepSeek',
       chatUrl: 'https://api.deepseek.com/v1/chat/completions',
@@ -66,12 +75,22 @@ window.CoachLLM = (function () {
 
   // ======== LLM 配置管理 ========
   var config = {
-    provider: 'deepseek',
+    provider: 'sensenova',
     apiKey: '',
-    baseUrl: '',
-    model: '',
+    baseUrl: 'https://token.sensenova.cn/v1/chat/completions',
+    model: 'deepseek-v4-flash',
     enabled: false
   };
+
+  function normalizeConfig() {
+    var provider = PROVIDERS[config.provider];
+    if (provider && provider.fixed) {
+      // SenseNova 的端点和模型是产品固定值，避免界面或旧配置覆盖。
+      config.baseUrl = provider.chatUrl;
+      config.model = provider.model;
+    }
+    return config;
+  }
 
   function loadConfig() {
     try {
@@ -80,7 +99,7 @@ window.CoachLLM = (function () {
       config.apiKey = sessionKey;
       if (saved) {
         var parsed = JSON.parse(saved);
-        config.provider = parsed.provider || 'deepseek';
+        config.provider = Object.prototype.hasOwnProperty.call(parsed, 'provider') ? parsed.provider : 'sensenova';
         config.apiKey = sessionKey || parsed.apiKey || '';
         config.baseUrl = parsed.baseUrl || '';
         config.model = parsed.model || '';
@@ -93,7 +112,7 @@ window.CoachLLM = (function () {
         }
       }
     } catch (e) {}
-    return config;
+    return normalizeConfig();
   }
 
   function saveConfig(newConfig) {
@@ -102,6 +121,7 @@ window.CoachLLM = (function () {
         config[k] = newConfig[k];
       }
     }
+    normalizeConfig();
     try {
       var persisted = {
         provider: config.provider,
@@ -220,9 +240,9 @@ window.CoachLLM = (function () {
 
   // ======== LLM API 调用 ========
   function callLLM(userMsg, onDelta) {
-    var provider = PROVIDERS[config.provider] || PROVIDERS.deepseek;
-    var baseUrl = config.baseUrl || (provider.format === 'gemini' ? provider.streamUrl : provider.chatUrl);
-    var model = config.model || provider.model;
+    var provider = PROVIDERS[config.provider] || PROVIDERS.sensenova;
+    var baseUrl = provider.fixed ? provider.chatUrl : (config.baseUrl || (provider.format === 'gemini' ? provider.streamUrl : provider.chatUrl));
+    var model = provider.fixed ? provider.model : (config.model || provider.model);
 
     switch (provider.format) {
       case 'openai':

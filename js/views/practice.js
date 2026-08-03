@@ -658,6 +658,7 @@ var PracticeView = (function () {
             '<div style="margin-bottom:8px">' +
               '<label style="font-weight:600;font-size:12px">' + (lang === 'zh' ? '提供商' : 'Provider') + '</label>' +
               '<select id="coachLlmProvider" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px">' +
+                '<option value="sensenova">商汤 SenseNova · DeepSeek V4 Flash</option>' +
                 '<option value="">— ' + (lang === 'zh' ? '关闭' : 'Disabled') + ' —</option>' +
                 '<option value="deepseek">DeepSeek</option>' +
                 '<option value="openai">OpenAI</option>' +
@@ -669,12 +670,13 @@ var PracticeView = (function () {
             '<div style="margin-bottom:8px">' +
               '<label style="font-weight:600;font-size:12px">API Key</label>' +
               '<input type="password" id="coachLlmKey" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="sk-...">' +
+              '<div id="coachLlmFixedHint" style="font-size:11px;color:var(--text-secondary);line-height:1.5;margin-top:5px">' + (lang === 'zh' ? '商汤配置已固定，输入 API Key 即可。' : 'SenseNova endpoint and model are fixed; enter your API key.') + '</div>' +
             '</div>' +
-            '<div style="margin-bottom:8px">' +
+            '<div id="coachLlmUrlRow" style="margin-bottom:8px;display:none">' +
               '<label style="font-weight:600;font-size:12px">Base URL ' + (lang === 'zh' ? '（可选）' : '(optional)') + '</label>' +
               '<input type="text" id="coachLlmUrl" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="https://...">' +
             '</div>' +
-            '<div style="margin-bottom:8px">' +
+            '<div id="coachLlmModelRow" style="margin-bottom:8px;display:none">' +
               '<label style="font-weight:600;font-size:12px">' + (lang === 'zh' ? '模型名（可选）' : 'Model (optional)') + '</label>' +
               '<input type="text" id="coachLlmModel" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="gpt-4o-mini">' +
             '</div>' +
@@ -719,10 +721,29 @@ var PracticeView = (function () {
       setup.querySelectorAll('#coachColor .option-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
     };
 
+    function syncLlmProviderFields() {
+      var providerEl = setup.querySelector('#coachLlmProvider');
+      var fixed = providerEl && providerEl.value === 'sensenova';
+      var urlRow = setup.querySelector('#coachLlmUrlRow');
+      var modelRow = setup.querySelector('#coachLlmModelRow');
+      var hint = setup.querySelector('#coachLlmFixedHint');
+      var urlEl = setup.querySelector('#coachLlmUrl');
+      var modelEl = setup.querySelector('#coachLlmModel');
+      if (urlRow) urlRow.style.display = fixed ? 'none' : 'block';
+      if (modelRow) modelRow.style.display = fixed ? 'none' : 'block';
+      if (hint) {
+        hint.style.display = fixed ? 'block' : 'none';
+        if (fixed) hint.textContent = '已固定 URL：https://token.sensenova.cn/v1/chat/completions · 模型：deepseek-v4-flash';
+      }
+      if (urlEl) urlEl.disabled = fixed;
+      if (modelEl) modelEl.disabled = fixed;
+    }
+    setup.querySelector('#coachLlmProvider').onchange = syncLlmProviderFields;
+
     // 加载保存的 LLM 配置
     if (typeof CoachLLM !== 'undefined') {
       var llmCfg = CoachLLM.loadConfig();
-      if (llmCfg.enabled && llmCfg.provider) {
+      if (llmCfg.provider || llmCfg.provider === '') {
         var provEl = document.getElementById('coachLlmProvider');
         if (provEl) provEl.value = llmCfg.provider;
         var keyEl = document.getElementById('coachLlmKey');
@@ -733,6 +754,7 @@ var PracticeView = (function () {
         if (modelEl) modelEl.value = llmCfg.model;
       }
     }
+    syncLlmProviderFields();
 
     setup.querySelector('#coachStart').onclick = startCoachGame;
 
@@ -740,11 +762,12 @@ var PracticeView = (function () {
       // 保存 LLM 配置
       if (typeof CoachLLM !== 'undefined') {
         var prov = document.getElementById('coachLlmProvider').value;
+        var fixedSenseNova = prov === 'sensenova';
         CoachLLM.saveConfig({
-          provider: prov || 'deepseek',
+          provider: prov,
           apiKey: document.getElementById('coachLlmKey').value,
-          baseUrl: document.getElementById('coachLlmUrl').value,
-          model: document.getElementById('coachLlmModel').value,
+          baseUrl: fixedSenseNova ? '' : document.getElementById('coachLlmUrl').value,
+          model: fixedSenseNova ? '' : document.getElementById('coachLlmModel').value,
           enabled: !!prov
         });
       }
