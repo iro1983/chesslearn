@@ -265,14 +265,30 @@ window.CoachLLM = (function () {
   }
 
   // ======== 连接测试 ========
+  function checkProxy() {
+    var provider = PROVIDERS.sensenova;
+    var healthUrl = provider.chatUrl.replace('/v1/chat/completions', '/health');
+    return withTimeout(function () { return fetch(healthUrl, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' }
+    }); }, 'Worker health', 8000).then(function (response) {
+      return response.text().then(function (text) {
+        if (!response.ok) throw new Error('Worker health HTTP ' + response.status);
+        return { ok: true, status: response.status, text: text };
+      });
+    });
+  }
+
   // 用流式探针验证：Worker、CORS、API Key 和模型是否全部可用。
   // 只等待首个响应块，不等待整段回答结束，避免把正常的模型排队误判为超时。
-  function testConnection(apiKey) {
+  function testConnection(apiKey, onStage) {
     var provider = PROVIDERS.sensenova;
     var key = String(apiKey || config.apiKey || '').trim();
     if (!key) return Promise.reject(new Error('请先填写 API Key'));
 
-    return withTimeout(function () { return fetch(provider.chatUrl, {
+    return checkProxy().then(function (health) {
+      if (onStage) onStage('proxy', health);
+      return withTimeout(function () { return fetch(provider.chatUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -300,8 +316,9 @@ window.CoachLLM = (function () {
         try { reader.cancel(); } catch (e) {}
         return { ok: true, status: response.status, text: result && result.value ? result.value : '' };
       });
-      });
-    }, 'SenseNova test', TEST_TIMEOUT_MS);
+        });
+      }, 'SenseNova test', TEST_TIMEOUT_MS);
+    });
   }
 
   // ---- OpenAI 兼容格式（DeepSeek / OpenAI / 自定义） ----
@@ -514,6 +531,7 @@ window.CoachLLM = (function () {
     loadConfig: loadConfig,
     saveConfig: saveConfig,
     getConfig: getConfig,
+    checkProxy: checkProxy,
     testConnection: testConnection,
     explainMove: explainMove,
     explainCandidate: explainCandidate

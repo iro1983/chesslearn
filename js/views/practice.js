@@ -764,12 +764,21 @@ var PracticeView = (function () {
       button.disabled = true;
       status.textContent = '连接中…';
       status.style.color = 'var(--text-secondary)';
-      CoachLLM.testConnection(key).then(function (result) {
+      CoachLLM.testConnection(key, function (stage) {
+        if (stage === 'proxy') {
+          status.textContent = '✅ 代理已连接，正在验证 API Key…';
+          status.style.color = 'var(--text-secondary)';
+        }
+      }).then(function (result) {
         status.textContent = '✅ API 已连接（HTTP ' + result.status + '）';
         status.style.color = 'var(--green-dark)';
       }).catch(function (error) {
         var message = error && error.message ? error.message : '连接失败';
-        if (/timeout/i.test(message)) {
+        if (/Worker health/i.test(message) && /timeout/i.test(message)) {
+          message = '代理检查超时：请刷新页面后重试';
+        } else if (/SenseNova test/i.test(message) && /timeout/i.test(message)) {
+          message = '代理已连接，但商汤未及时返回；请检查 API Key、模型权限或额度';
+        } else if (/timeout/i.test(message)) {
           message = '测试超时（30秒）：商汤未及时返回，请检查 API Key、额度后重试';
         }
         status.textContent = '❌ ' + message;
