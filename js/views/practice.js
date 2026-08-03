@@ -733,7 +733,7 @@ var PracticeView = (function () {
       if (modelRow) modelRow.style.display = fixed ? 'none' : 'block';
       if (hint) {
         hint.style.display = fixed ? 'block' : 'none';
-        if (fixed) hint.textContent = '已固定 URL：https://token.sensenova.cn/v1/chat/completions · 模型：deepseek-v4-flash';
+        if (fixed) hint.textContent = '已固定商汤代理与模型：deepseek-v4-flash（只需输入 API Key）';
       }
       if (urlEl) urlEl.disabled = fixed;
       if (modelEl) modelEl.disabled = fixed;

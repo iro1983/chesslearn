@@ -2,7 +2,7 @@
  * 思考教练 · 多模型 LLM 讲解
  *
  * 支持：
- *   - 商汤 SenseNova DeepSeek V4 Flash（固定 OpenAI 兼容端点）
+ *   - 商汤 SenseNova DeepSeek V4 Flash（通过固定 Cloudflare Worker 代理）
  *   - DeepSeek（OpenAI 兼容格式）
  *   - Gemini（Google Generative Language API）
  *   - OpenAI 兼容模型（可配置 Base URL）
@@ -18,7 +18,8 @@ window.CoachLLM = (function () {
   var PROVIDERS = {
     sensenova: {
       name: '商汤 SenseNova · DeepSeek V4 Flash',
-      chatUrl: 'https://token.sensenova.cn/v1/chat/completions',
+      // SenseNova 不提供可用的浏览器 OPTIONS 预检；由自有 Worker 转发。
+      chatUrl: 'https://chesslearn-llm-proxy.iro19831.workers.dev/v1/chat/completions',
       model: 'deepseek-v4-flash',
       format: 'openai',
       requiresKey: true,
@@ -77,7 +78,7 @@ window.CoachLLM = (function () {
   var config = {
     provider: 'sensenova',
     apiKey: '',
-    baseUrl: 'https://token.sensenova.cn/v1/chat/completions',
+    baseUrl: 'https://chesslearn-llm-proxy.iro19831.workers.dev/v1/chat/completions',
     model: 'deepseek-v4-flash',
     enabled: false
   };
@@ -85,7 +86,7 @@ window.CoachLLM = (function () {
   function normalizeConfig() {
     var provider = PROVIDERS[config.provider];
     if (provider && provider.fixed) {
-      // SenseNova 的端点和模型是产品固定值，避免界面或旧配置覆盖。
+      // SenseNova 的代理端点和模型是产品固定值，避免界面或旧配置覆盖。
       config.baseUrl = provider.chatUrl;
       config.model = provider.model;
     }
@@ -259,13 +260,13 @@ window.CoachLLM = (function () {
   // ---- OpenAI 兼容格式（DeepSeek / OpenAI / 自定义） ----
   function callOpenAI(url, model, apiKey, userMsg, onDelta) {
     var fullUrl = url || 'https://api.deepseek.com/v1/chat/completions';
+    var headers = { 'Content-Type': 'application/json' };
+    // Worker 可从自己的 Secret 读取 Key；为空时不要发送无效的 Bearer 头。
+    if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
 
     return withTimeout(function () { return fetch(fullUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + apiKey
-      },
+      headers: headers,
       body: JSON.stringify({
         model: model,
         messages: [
