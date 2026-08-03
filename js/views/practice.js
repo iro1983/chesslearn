@@ -768,7 +768,11 @@ var PracticeView = (function () {
         status.textContent = '✅ API 已连接（HTTP ' + result.status + '）';
         status.style.color = 'var(--green-dark)';
       }).catch(function (error) {
-        status.textContent = '❌ ' + (error && error.message ? error.message : '连接失败');
+        var message = error && error.message ? error.message : '连接失败';
+        if (/timeout/i.test(message)) {
+          message = '测试超时（30秒）：商汤未及时返回，请检查 API Key、额度后重试';
+        }
+        status.textContent = '❌ ' + message;
         status.style.color = 'var(--error)';
       }).then(function () {
         button.disabled = false;

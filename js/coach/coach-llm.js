@@ -226,13 +226,16 @@ window.CoachLLM = (function () {
   }
 
   // LLM 只负责讲解，永远不能让网络请求把棋局状态卡住。
-  var LLM_TIMEOUT_MS = 12000;
-  function withTimeout(task, label) {
+  // 商汤模型首 token 可能超过 12 秒；给网络和模型响应留出合理时间，
+  // 但仍然保证讲解不会无限挂起。
+  var LLM_TIMEOUT_MS = 30000;
+  var TEST_TIMEOUT_MS = 30000;
+  function withTimeout(task, label, timeoutMs) {
     var timer = null;
     return new Promise(function (resolve, reject) {
       timer = setTimeout(function () {
         reject(new Error((label || 'LLM') + ' timeout'));
-      }, LLM_TIMEOUT_MS);
+      }, timeoutMs || LLM_TIMEOUT_MS);
       Promise.resolve().then(task).then(resolve, reject);
     }).then(function (value) {
       if (timer) clearTimeout(timer);
@@ -262,7 +265,8 @@ window.CoachLLM = (function () {
   }
 
   // ======== 连接测试 ========
-  // 用非流式短请求验证：Worker、CORS、API Key 和模型是否全部可用。
+  // 用流式探针验证：Worker、CORS、API Key 和模型是否全部可用。
+  // 只等待首个响应块，不等待整段回答结束，避免把正常的模型排队误判为超时。
   function testConnection(apiKey) {
     var provider = PROVIDERS.sensenova;
     var key = String(apiKey || config.apiKey || '').trim();
@@ -272,23 +276,32 @@ window.CoachLLM = (function () {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + key
+        'Authorization': 'Bearer ' + key,
+        'Accept': 'text/event-stream'
       },
       body: JSON.stringify({
         model: provider.model,
         messages: [{ role: 'user', content: '只回复 OK' }],
-        stream: false,
-        max_tokens: 8
+        stream: true,
+        max_tokens: 4
       })
-    }); }, 'SenseNova test').then(function (response) {
-      return response.text().then(function (text) {
-        if (!response.ok) {
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.text().then(function (text) {
           var detail = text ? '：' + text.substring(0, 180) : '';
           throw new Error('HTTP ' + response.status + detail);
-        }
-        return { ok: true, status: response.status, text: text };
+        });
+      }
+      if (!response.body || !response.body.getReader) {
+        return { ok: true, status: response.status, text: '' };
+      }
+      var reader = response.body.getReader();
+      return reader.read().then(function (result) {
+        try { reader.cancel(); } catch (e) {}
+        return { ok: true, status: response.status, text: result && result.value ? result.value : '' };
       });
-    });
+      });
+    }, 'SenseNova test', TEST_TIMEOUT_MS);
   }
 
   // ---- OpenAI 兼容格式（DeepSeek / OpenAI / 自定义） ----
