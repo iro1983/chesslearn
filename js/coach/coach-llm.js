@@ -100,7 +100,11 @@ window.CoachLLM = (function () {
       config.apiKey = sessionKey;
       if (saved) {
         var parsed = JSON.parse(saved);
-        config.provider = Object.prototype.hasOwnProperty.call(parsed, 'provider') ? parsed.provider : 'sensenova';
+        // SenseNova is the fixed provider for this build. Migrate any legacy
+        // provider value so old localStorage cannot silently route requests to
+        // an obsolete endpoint or model.
+        var legacyProvider = Object.prototype.hasOwnProperty.call(parsed, 'provider') ? parsed.provider : 'sensenova';
+        config.provider = legacyProvider === '' ? '' : 'sensenova';
         config.apiKey = sessionKey || parsed.apiKey || '';
         config.baseUrl = parsed.baseUrl || '';
         config.model = parsed.model || '';
@@ -257,6 +261,36 @@ window.CoachLLM = (function () {
     }
   }
 
+  // ======== 连接测试 ========
+  // 用非流式短请求验证：Worker、CORS、API Key 和模型是否全部可用。
+  function testConnection(apiKey) {
+    var provider = PROVIDERS.sensenova;
+    var key = String(apiKey || config.apiKey || '').trim();
+    if (!key) return Promise.reject(new Error('请先填写 API Key'));
+
+    return withTimeout(function () { return fetch(provider.chatUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: [{ role: 'user', content: '只回复 OK' }],
+        stream: false,
+        max_tokens: 8
+      })
+    }); }, 'SenseNova test').then(function (response) {
+      return response.text().then(function (text) {
+        if (!response.ok) {
+          var detail = text ? '：' + text.substring(0, 180) : '';
+          throw new Error('HTTP ' + response.status + detail);
+        }
+        return { ok: true, status: response.status, text: text };
+      });
+    });
+  }
+
   // ---- OpenAI 兼容格式（DeepSeek / OpenAI / 自定义） ----
   function callOpenAI(url, model, apiKey, userMsg, onDelta) {
     var fullUrl = url || 'https://api.deepseek.com/v1/chat/completions';
@@ -317,7 +351,9 @@ window.CoachLLM = (function () {
       return readChunk();
     }).catch(function (err) {
       console.warn('[CoachLLM] OpenAI 调用失败:', err);
-      return fallbackMoveExplain('', '', C.MoveQuality.GOOD, [], onDelta);
+      var text = '⚠️ AI 讲解请求失败：' + (err && err.message ? err.message : '未知错误') + '。棋局仍可继续。';
+      if (onDelta) onDelta(text);
+      return Promise.resolve(text);
     });
   }
 
@@ -465,6 +501,7 @@ window.CoachLLM = (function () {
     loadConfig: loadConfig,
     saveConfig: saveConfig,
     getConfig: getConfig,
+    testConnection: testConnection,
     explainMove: explainMove,
     explainCandidate: explainCandidate
   };

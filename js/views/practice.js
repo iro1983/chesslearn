@@ -470,7 +470,8 @@ var PracticeView = (function () {
     var useEngine = 'stockfish';
     var sfLevel = 4;
     var mmDifficulty = 'medium';
-    var trainingMode = 'GUIDED';
+    // 默认直接对局：点击起点和终点即可走子，AI 自动回应；引导分析仍可切换。
+    var trainingMode = 'FREE';
     var coachState = CoachCore.createInitialState();
     var stockfishEngine = null;
     var sfReady = false;
@@ -593,11 +594,11 @@ var PracticeView = (function () {
       '<div style="margin-bottom:16px">' +
         '<div style="font-weight:700;margin-bottom:8px">' + (lang === 'zh' ? '训练模式' : 'Training Mode') + '</div>' +
         '<div class="option-group" id="coachMode">' +
-          '<button class="option-btn active" data-mode="GUIDED">' + (lang === 'zh' ? '🎯 引导模式' : 'Guided') + '</button>' +
-          '<button class="option-btn" data-mode="FREE">' + (lang === 'zh' ? '🆓 自由模式' : 'Free') + '</button>' +
+          '<button class="option-btn active" data-mode="FREE">' + (lang === 'zh' ? '🎮 直接对局' : 'Direct game') + '</button>' +
+          '<button class="option-btn" data-mode="GUIDED">' + (lang === 'zh' ? '🎯 引导分析' : 'Guided analysis') + '</button>' +
         '</div>' +
         '<div style="font-size:12px;color:var(--text-muted);margin-top:6px">' +
-          (lang === 'zh' ? '引导模式：选子后自动分析；自由模式：只记录走法不分析' : 'Guided: auto-analyze on piece select; Free: record only') +
+          (lang === 'zh' ? '直接对局：点击起点和终点即可走子，AI 自动回应；引导分析：选子后分析并确认' : 'Direct game: click a piece and destination; AI replies automatically. Guided: analyze and confirm moves.') +
         '</div>' +
       '</div>' +
 
@@ -652,7 +653,7 @@ var PracticeView = (function () {
 
       // LLM 配置（折叠）
       '<div style="margin-bottom:16px">' +
-        '<details style="font-size:13px">' +
+        '<details open style="font-size:13px">' +
           '<summary style="cursor:pointer;font-weight:700;color:var(--text-secondary)">' + (lang === 'zh' ? '🤖 AI 讲解设置（可选）' : '🤖 AI Explanation (optional)') + '</summary>' +
           '<div style="margin-top:8px;padding:12px;background:var(--bg-alt);border-radius:var(--radius-sm)">' +
             '<div style="margin-bottom:8px">' +
@@ -660,17 +661,16 @@ var PracticeView = (function () {
               '<select id="coachLlmProvider" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px">' +
                 '<option value="sensenova">商汤 SenseNova · DeepSeek V4 Flash</option>' +
                 '<option value="">— ' + (lang === 'zh' ? '关闭' : 'Disabled') + ' —</option>' +
-                '<option value="deepseek">DeepSeek</option>' +
-                '<option value="openai">OpenAI</option>' +
-                '<option value="gemini">Gemini</option>' +
-                '<option value="anthropic">Anthropic</option>' +
-                '<option value="custom">' + (lang === 'zh' ? '自定义' : 'Custom') + '</option>' +
               '</select>' +
             '</div>' +
             '<div style="margin-bottom:8px">' +
               '<label style="font-weight:600;font-size:12px">API Key</label>' +
               '<input type="password" id="coachLlmKey" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:4px;font-size:13px;margin-top:4px" placeholder="sk-...">' +
               '<div id="coachLlmFixedHint" style="font-size:11px;color:var(--text-secondary);line-height:1.5;margin-top:5px">' + (lang === 'zh' ? '商汤配置已固定，输入 API Key 即可。' : 'SenseNova endpoint and model are fixed; enter your API key.') + '</div>' +
+              '<div style="display:flex;gap:8px;align-items:center;margin-top:8px">' +
+                '<button type="button" class="btn btn-secondary" id="coachLlmTest">' + (lang === 'zh' ? '测试连接' : 'Test connection') + '</button>' +
+                '<span id="coachLlmTestStatus" style="font-size:12px;color:var(--text-secondary)"></span>' +
+              '</div>' +
             '</div>' +
             '<div id="coachLlmUrlRow" style="margin-bottom:8px;display:none">' +
               '<label style="font-weight:600;font-size:12px">Base URL ' + (lang === 'zh' ? '（可选）' : '(optional)') + '</label>' +
@@ -739,6 +739,41 @@ var PracticeView = (function () {
       if (modelEl) modelEl.disabled = fixed;
     }
     setup.querySelector('#coachLlmProvider').onchange = syncLlmProviderFields;
+    setup.querySelector('#coachLlmTest').onclick = function () {
+      var provider = setup.querySelector('#coachLlmProvider').value;
+      var key = setup.querySelector('#coachLlmKey').value.trim();
+      var button = setup.querySelector('#coachLlmTest');
+      var status = setup.querySelector('#coachLlmTestStatus');
+      if (!provider) {
+        status.textContent = '请先选择商汤配置';
+        status.style.color = 'var(--warning)';
+        return;
+      }
+      if (typeof CoachLLM === 'undefined' || !CoachLLM.testConnection) {
+        status.textContent = '讲解模块未加载';
+        status.style.color = 'var(--error)';
+        return;
+      }
+      CoachLLM.saveConfig({
+        provider: provider,
+        apiKey: key,
+        baseUrl: provider === 'sensenova' ? '' : setup.querySelector('#coachLlmUrl').value,
+        model: provider === 'sensenova' ? '' : setup.querySelector('#coachLlmModel').value,
+        enabled: true
+      });
+      button.disabled = true;
+      status.textContent = '连接中…';
+      status.style.color = 'var(--text-secondary)';
+      CoachLLM.testConnection(key).then(function (result) {
+        status.textContent = '✅ API 已连接（HTTP ' + result.status + '）';
+        status.style.color = 'var(--green-dark)';
+      }).catch(function (error) {
+        status.textContent = '❌ ' + (error && error.message ? error.message : '连接失败');
+        status.style.color = 'var(--error)';
+      }).then(function () {
+        button.disabled = false;
+      });
+    };
 
     // 加载保存的 LLM 配置
     if (typeof CoachLLM !== 'undefined') {
@@ -832,7 +867,7 @@ var PracticeView = (function () {
       updateCoachStatus();
       updateCoachSidePanel();
 
-      if (playerColor === 'b' && trainingMode === 'GUIDED') {
+      if (playerColor === 'b') {
         coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
         updateCoachStatus();
         updateCoachSidePanel();
@@ -940,13 +975,28 @@ var PracticeView = (function () {
       if (trainingMode === 'FREE') {
         var freeRecord = recordMove(evt.fenBefore, evt.move, evt.fenAfter);
         if (freeRecord) coachState.moveHistory.push(freeRecord);
+        coachState.lectureText = '';
+        if (evt.move && evt.move.color === playerColor) {
+          coachState.freeLastMove = {
+            notation: evt.move.san,
+            move: evt.move.from + evt.move.to + (evt.move.promotion || ''),
+            baseFen: evt.fenBefore,
+            candidateFen: evt.fenAfter
+          };
+        }
         if (game.game_over()) {
           endCoachGame();
           return;
         }
-        coachState.uiState = CoachCore.CoachUiState.USER_TURN_IDLE;
+        // 直接对局也要让 AI 回应；只有引导模式才停在候选着确认流程。
+        coachState.uiState = CoachCore.CoachUiState.WAITING_AI;
         updateCoachStatus();
         updateCoachSidePanel();
+        if (aiTimer) clearTimeout(aiTimer);
+        aiTimer = setTimeout(function () {
+          aiTimer = null;
+          doCoachAiMove();
+        }, 300);
         return;
       }
       if (evt.move && evt.move.color === playerColor) {
@@ -1236,6 +1286,29 @@ var PracticeView = (function () {
             coachState.lectureText = '讲解服务暂不可用，已保留引擎分析结果。';
             updateCoachLecture();
           });
+        } else if (source === 'free' && coachState.freeLastMove) {
+          var fm = coachState.freeLastMove;
+          CoachLLM.explainCandidate(
+            fm.notation,
+            CoachCore.MoveQuality.GOOD,
+            0,
+            fm.candidateFen,
+            [],
+            function (text) {
+              if (!lectureIsCurrent()) return;
+              coachState.lectureText = text;
+              updateCoachLecture();
+            }
+          ).then(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            updateCoachLecture();
+          }).catch(function () {
+            if (!lectureIsCurrent()) return;
+            coachState.lectureStreaming = false;
+            coachState.lectureText = '讲解服务暂不可用，已保留对局结果。';
+            updateCoachLecture();
+          });
         }
       }, 0);
     }
@@ -1255,7 +1328,9 @@ var PracticeView = (function () {
         var turn = game.turn() === 'w' ? 'white' : 'black';
         var dot = '<span class="turn-dot ' + turn + '"></span>';
         if (trainingMode === 'FREE') {
-          s.innerHTML = dot + (lang === 'zh' ? '自由走子' : 'Free play');
+          s.innerHTML = dot + (game.turn() === playerColor
+            ? (lang === 'zh' ? '直接走子 · 轮到你' : 'Direct play · Your move')
+            : (lang === 'zh' ? 'AI 自动回应中…' : 'AI replying...'));
           return;
         }
         var isPlayer = game.turn() === playerColor;
@@ -1330,14 +1405,34 @@ function updateCoachSidePanel() {
         panel.innerHTML += '<div class="coach-empty" style="color:var(--error)">⚠ ' + (coachState.error || '未知错误') + '</div>';
       } else {
         panel.innerHTML += CoachUI.renderEmpty(trainingMode === 'FREE'
-          ? (lang === 'zh' ? '自由模式：直接走子，系统只记录对局' : 'Free mode: move freely; the game is recorded')
+          ? (lang === 'zh' ? '直接点击起点和终点走子，AI 会自动回应' : 'Click a piece and destination; AI replies automatically')
           : (lang === 'zh' ? '点击棋子开始分析' : 'Click a piece to analyze'));
       }
 
+      if (trainingMode === 'FREE' &&
+          coachState.uiState === CoachCore.CoachUiState.USER_TURN_IDLE &&
+          coachState.freeLastMove) {
+        panel.innerHTML += '<button class="btn btn-secondary" id="coachExplainFreeBtn" style="width:100%;margin-top:8px">💬 ' +
+          (lang === 'zh' ? 'AI 讲解上一手' : 'Explain last move') + '</button>';
+      }
+
 // 讲解文本
-	      if (coachState.lectureText) {
+      if (coachState.lectureText) {
 	        panel.innerHTML += CoachUI.renderLecture(coachState.lectureText, coachState.lectureStreaming);
 	      }
+
+      // 所有动态按钮在渲染完成后立即绑定，避免 setTimeout 尚未执行时点击无反应。
+      panel.querySelectorAll('.coach-candidate-btn').forEach(function (btn) {
+        btn.onclick = function () { onCoachCandidateClick(btn.dataset.uci); };
+      });
+      var pieceExplainBtn = panel.querySelector('#coachExplainPieceBtn');
+      if (pieceExplainBtn) pieceExplainBtn.onclick = function () { triggerCoachLecture('piece'); };
+      var candidateExplainBtn = panel.querySelector('#coachExplainCandidateBtn');
+      if (candidateExplainBtn) candidateExplainBtn.onclick = function () { triggerCoachLecture('candidate'); };
+      var freeExplainBtn = panel.querySelector('#coachExplainFreeBtn');
+      if (freeExplainBtn) freeExplainBtn.onclick = function () { triggerCoachLecture('free'); };
+      var confirmBtn = panel.querySelector('#coachConfirmBtn');
+      if (confirmBtn) confirmBtn.onclick = onCoachConfirm;
 	    }
 
     function updateCoachLecture() {
@@ -1360,7 +1455,7 @@ function updateCoachSidePanel() {
       // for both colours and does not rely on a guessed number of plies.
       var lastUserIndex = -1;
       for (var i = coachState.moveHistory.length - 1; i >= 0; i--) {
-        if (trainingMode === 'FREE' || coachState.moveHistory[i].color === playerColor) {
+        if (coachState.moveHistory[i].color === playerColor) {
           lastUserIndex = i;
           break;
         }
@@ -1384,6 +1479,7 @@ function updateCoachSidePanel() {
       coachState.pieceAnalysis = null;
       coachState.candidateAnalysis = null;
       coachState.candidateMove = null;
+      coachState.freeLastMove = null;
       thinking = false;
       setAnalysisBusy(false);
       updateCoachStatus();
